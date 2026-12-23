@@ -1,0 +1,38 @@
+# APO Studio
+
+A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) on Windows, with a soundboard, app mixer and mic tools.
+
+**[Download APO Studio](https://github.com/Abr2200/apo-studio/releases/latest/download/APO-Studio.exe)** · Windows 10 (version 2004 or newer) or 11, 64-bit
+
+![Mixer](docs/mixer.png)
+
+## What it does
+
+- **Equalizer:** edits the same config files as Equalizer APO, with a live graph, presets and VST2 plugins
+- **Mixer:** volume, mute and EQ for each app, no plugins needed
+- **Soundboard:** play clips and music into your mic, with a key for each sound (needs the free [Voicemeeter](https://vb-audio.com/Voicemeeter/))
+- **Mic tools:** test, effects and voices
+- **Looks:** themes, pictures, GIFs and live backgrounds
+- **FPS counter** for DirectX games
+
+## Install
+
+1. Download the file and put it in a folder of your own, such as Documents.
+2. Open it. Windows may show "Windows protected your PC", because the file isn't signed with a paid certificate. Choose **More info**, then **Run anyway** if you trust it, or build it yourself.
+3. For the equalizer and mic effects, install Equalizer APO and choose your devices in its setup.
+
+## Updates
+
+APO Studio asks GitHub for a new version when it starts and every six hours. It downloads it, compares it with GitHub's checksum and uses it the next time you open the app. You can turn this off under **Settings → Setup and general → Updates**.
+
+## Build it yourself
+
+Nothing to install. It uses the C# compiler that comes with Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+To release a new version, raise `AssemblyVersion` in `src/App.cs` and push to `main`. GitHub builds and publishes it.
+
+APO Studio is unofficial and is not connected to Equalizer APO, Voicemeeter or Spotify.
