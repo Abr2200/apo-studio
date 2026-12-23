@@ -12,8 +12,8 @@ namespace ApoStudio
     public class Song
     {
         public string App = "", Title = "", Artist = ""; public bool Playing; public bool None { get { return App == ""; } }
-        /// Matches the names used by the app mixer.
-        public string Key { get { string a = App.ToLowerInvariant(); if (a.Contains("spotify")) return "spotify"; int i = a.LastIndexOf('\\'); if (i >= 0) a = a.Substring(i + 1); return a.EndsWith(".exe") ? a.Substring(0, a.Length - 4) : a; } }
+        /// Matches the names used by the app mixer. Firefox and Media Player report something other than their program name.
+        public string Key { get { string a = App.ToLowerInvariant(); if (a.Contains("spotify")) return "spotify"; if (a.Contains("zunemusic")) return "microsoft.media.player"; if (a == "308046b0af4a39cb") return "firefox"; int i = a.LastIndexOf('\\'); if (i >= 0) a = a.Substring(i + 1); return a.EndsWith(".exe") ? a.Substring(0, a.Length - 4) : a; } }
     }
     public static class Music
     {

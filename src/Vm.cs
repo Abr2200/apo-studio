@@ -40,11 +40,13 @@ namespace ApoStudio
         public static float Get(string n) { lock (gate) { float v; if (Pretend) return Fake.TryGetValue(n, out v) ? v : 0; Load(); dirty(); return get(n, out v) == 0 ? v : 0; } }
         public static void Set(string n, float v) { lock (gate) { if (Pretend) { Fake[n] = v; return; } Load(); if (set(n, v) != 0) throw new Exception("Voicemeeter refused to change " + n + "."); } }
         static string Text(string n) { lock (gate) { if (Pretend) return FakeMic; Load(); dirty(); StringBuilder s = new StringBuilder(512); return str(n, s) == 0 ? s.ToString() : ""; } }
+        /// Right after connecting, Voicemeeter still reports every setting as 0. Wait until its values have arrived.
+        static void Settle() { for (int i = 0, calm = 0; i < 40 && calm < 6; i++) { Thread.Sleep(50); lock (gate) calm = dirty() == 0 ? calm + 1 : 0; } }
         /// Opens the edition that is installed and waits until it answers.
         public static int Launch()
         {
-            int k = Kind; if (k > 0) return k; if (Pretend) return FakeKind = 2; int want = OnDisk; lock (gate) if (run(want) != 0) throw new Exception("Voicemeeter could not be started. Open it yourself, then press this again.");
-            for (int i = 0; i < 60; i++) { Thread.Sleep(200); if ((k = Kind) > 0) { Thread.Sleep(1200); return k; } } throw new Exception("Voicemeeter is taking too long to start. Try again when its window is open.");
+            bool fresh = !logged; int k = Kind; if (k > 0) { if (fresh && !Pretend) Settle(); return k; } if (Pretend) return FakeKind = 2; int want = OnDisk; lock (gate) if (run(want) != 0) throw new Exception("Voicemeeter could not be started. Open it yourself, then press this again.");
+            for (int i = 0; i < 60; i++) { Thread.Sleep(200); if ((k = Kind) > 0) { Thread.Sleep(1200); Settle(); return k; } } throw new Exception("Voicemeeter is taking too long to start. Try again when its window is open.");
         }
         public static string Edition(int k) { return k == 1 ? "Voicemeeter" : k == 2 ? "Voicemeeter Banana" : k == 3 ? "Voicemeeter Potato" : "Voicemeeter"; }
 

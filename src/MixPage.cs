@@ -12,7 +12,7 @@ namespace ApoStudio
     /// One strip for each app, like a mixing desk: volume, on/off, EQ and "friends hear it".
     public class MixPage : ScrollViewer
     {
-        readonly MainWindow w; readonly StackPanel body = new StackPanel(); readonly WrapPanel strips = new WrapPanel(); readonly ContentControl detail = new ContentControl(); readonly DispatcherTimer meter = new DispatcherTimer(DispatcherPriority.Background); readonly List<Action> ticks = new List<Action>(); string sel = "";
+        readonly MainWindow w; readonly StackPanel body = new StackPanel(); readonly WrapPanel strips = new WrapPanel(); readonly ContentControl detail = new ContentControl(); readonly DispatcherTimer meter = new DispatcherTimer(DispatcherPriority.Background); readonly Dictionary<string, Button> eqs = new Dictionary<string, Button>(); readonly List<Action> ticks = new List<Action>(); string sel = "";
         public MixPage(MainWindow w)
         {
             this.w = w; VerticalScrollBarVisibility = ScrollBarVisibility.Auto; Focusable = false; body.Margin = new Thickness(8, 0, 8, 8); body.MaxWidth = 1100; Content = body; meter.Interval = TimeSpan.FromMilliseconds(50); meter.Tick += delegate { if (!w.IsVisible || w.WindowState == WindowState.Minimized) { w.Mix.Watching = false; return; } w.Mix.Watching = true; foreach (Action a in ticks) a(); }; w.Mix.Changed += () => Dispatcher.BeginInvoke((Action)(() => { if (meter.IsEnabled) Build(); }));
@@ -37,7 +37,7 @@ namespace ApoStudio
             w.MixChanged(); return r;
         }
         public static string Label(string key) { return key.Length > 1 ? char.ToUpper(key[0]) + key.Substring(1) : key; }
-        public static void Preset(AppMix m, string n) { double[] v = Easy.Get(n); m.Preset = n; m.Bass = v[0]; m.Mid = v[1]; m.Clear = v[2]; m.Treble = v[3]; }
+        public static void Preset(AppMix m, string n) { double[] v = Easy.Get(n); m.Preset = n; m.Vol = v[4]; m.Bass = v[0]; m.Mid = v[1]; m.Clear = v[2]; m.Treble = v[3]; }
 
         FrameworkElement Strip(string name, string tip, double vol, Action<double> set, Func<double> now, Func<double> peak, bool chosen, Action pick, params Button[] buttons)
         {
@@ -48,7 +48,7 @@ namespace ApoStudio
         }
         void Build()
         {
-            ticks.Clear(); strips.Children.Clear(); if (!Env.TestConfig) try
+            ticks.Clear(); eqs.Clear(); strips.Children.Clear(); if (!Env.TestConfig) try
                 {
                     AudioDevice d = w.Devices.FirstOrDefault(x => x.Input && x.Default); if (d != null) { Endpoint e = Audio.Open(d); Button on = Ui.Btn(e.Mute ? "MUTED" : "ON", () => { w.Hot.Do("mute"); Build(); }, e.Mute ? null : "Primary").Named("Mute my mic"); strips.Children.Add(Strip("My mic", d.Name, e.Volume * 100, v => Safe(() => e.Volume = (float)(v / 100)), () => { double v = 0; Safe(() => v = e.Volume * 100); return v; }, () => { double v = 0; Safe(() => v = e.Peak); return v; }, false, () => w.Go(1), on)); }
                 }
@@ -56,7 +56,7 @@ namespace ApoStudio
             List<MixApp> apps = w.Mix.Apps; if (sel == "" || !apps.Any(a => a.Key == sel)) sel = apps.Count > 0 ? apps[0].Key : ""; foreach (MixApp x in apps)
             {
                 string key = x.Key; AppMix m; w.S.Apps.TryGetValue(key, out m); Func<MixApp> cur = () => w.Mix.Apps.FirstOrDefault(q => q.Key == key) ?? x; Button on = null; on = Ui.Btn(x.Mute ? "MUTED" : "ON", () => { w.Say(Flip(w, key, "mute")); Build(); }, x.Mute ? null : "Primary").Named("Sound of " + x.Name);
-                Button eq = Ui.Btn("EQ", () => { sel = key; w.Say(Flip(w, key, "eq")); Build(); }, m != null && m.Eq ? "Primary" : null).Named("EQ for " + x.Name), mic = Ui.Btn("MIC", () => { sel = key; string r = Flip(w, key, "mic"); if (!Chat(key) && w.BoardTab().SendId != "") w.Say(r); Build(); }, m != null && m.Mic ? "Primary" : null).Named("Friends hear " + x.Name); eq.ToolTip = "Change how this app sounds"; mic.ToolTip = "Play this app into your mic";
+                Button eq = Ui.Btn("EQ", () => { sel = key; w.Say(Flip(w, key, "eq")); Build(); }, m != null && m.Eq ? "Primary" : null).Named("EQ for " + x.Name), mic = Ui.Btn("MIC", () => { sel = key; string r = Flip(w, key, "mic"); if (!Chat(key) && w.BoardTab().SendId != "") w.Say(r); Build(); }, m != null && m.Mic ? "Primary" : null).Named("Friends hear " + x.Name); eqs[key] = eq; eq.ToolTip = "Change how this app sounds"; mic.ToolTip = "Play this app into your mic";
                 strips.Children.Add(Strip(x.Name, x.Name, x.Volume * 100, v => w.Mix.Volume(key, v / 100), () => cur().Volume * 100, () => cur().Mute ? 0 : cur().Peak, key == sel, () => { sel = key; Build(); }, on, eq, mic));
             }
             if (apps.Count == 0) strips.Children.Add(Ui.Wrap("No app is playing sound right now. Start some music or a game and it appears here.")); Detail();
@@ -64,9 +64,9 @@ namespace ApoStudio
         static void Safe(Action a) { try { a(); } catch (COMException) { } catch (InvalidCastException) { } }
         void Detail()
         {
-            MixApp a = w.Mix.Apps.FirstOrDefault(x => x.Key == sel); if (a == null) { detail.Content = null; return; } string key = a.Key; AppMix m = w.S.Apps.TryGetValue(key, out m) ? m : new AppMix(); StackPanel p = new StackPanel(); WrapPanel sets = new WrapPanel();
-            if (a.Error != "") p.Children.Add(Ui.Wrap(a.Error, "Warn").Margin(0, 0, 0, 8)); foreach (string n in Easy.Names) { string q = n; Button b = Ui.Btn(q, () => { AppMix o = Of(w, key); if (a != null && !o.Eq) o.Mute = a.Mute; Preset(o, q); o.Eq = q != "Normal"; w.MixChanged(); Build(); }, m.Eq && m.Preset == q || !m.Eq && q == "Normal" ? "Primary" : null); b.ToolTip = Easy.What[q]; b.Named(q + " for " + a.Name); sets.Children.Add(b.Margin(0, 0, 6, 6)); }
-            p.Children.Add(sets); Action<string, double, Action<AppMix, double>> row = (t, v, f) => p.Children.Add(new SliderRow(t, "dB", -15, 15, v, 0, 0.5, x => { AppMix o = Of(w, key); bool was = o.Eq; f(o, x); o.Preset = "Custom"; if (!was) { o.Mute = a.Mute; o.Eq = true; } w.MixChanged(); }, 130)); row("Bass", m.Bass, (o, v) => o.Bass = v); row("Mids", m.Mid, (o, v) => o.Mid = v); row("Clear", m.Clear, (o, v) => o.Clear = v); row("Treble", m.Treble, (o, v) => o.Treble = v);
+            MixApp a = w.Mix.Apps.FirstOrDefault(x => x.Key == sel); if (a == null) { detail.Content = null; return; } string key = a.Key; AppMix m = w.S.Apps.TryGetValue(key, out m) ? m : new AppMix(); Action custom = () => { }; StackPanel p = new StackPanel(); WrapPanel sets = new WrapPanel();
+            if (a.Error != "") p.Children.Add(Ui.Wrap(a.Error, "Warn").Margin(0, 0, 0, 8)); foreach (string n in Easy.Names) { string q = n; Button b = Ui.Btn(q, () => { AppMix o = Of(w, key); if (a != null && !o.Eq) o.Mute = a.Mute; Preset(o, q); o.Eq = q != "Normal"; w.MixChanged(); Build(); }, m.Eq && m.Preset == q || !m.Eq && q == "Normal" ? "Primary" : null); b.ToolTip = Easy.What[q]; b.Named(q + " for " + a.Name); custom += () => b.SetResourceReference(StyleProperty, typeof(Button)); sets.Children.Add(b.Margin(0, 0, 6, 6)); }
+            p.Children.Add(sets); Action<string, double, Action<AppMix, double>> row = (t, v, f) => p.Children.Add(new SliderRow(t, "dB", -15, 15, v, 0, 0.5, x => { AppMix o = Of(w, key); bool was = o.Eq; f(o, x); o.Preset = "Custom"; if (!was) { o.Mute = a.Mute; o.Eq = true; } custom(); Button e; if (eqs.TryGetValue(key, out e)) e.SetResourceReference(StyleProperty, "Primary"); w.MixChanged(); }, 130)); row("Bass", m.Bass, (o, v) => o.Bass = v); row("Mids", m.Mid, (o, v) => o.Mid = v); row("Clear", m.Clear, (o, v) => o.Clear = v); row("Treble", m.Treble, (o, v) => o.Treble = v);
             p.Children.Add(new SliderRow("Volume for friends", "%", 0, 100, m.MicVol, 70, 1, v => { Of(w, key).MicVol = v; w.MixChanged(); }, 130).Margin(0, 8, 0, 8)); WrapPanel keys = new WrapPanel(); foreach (string[] k in new[] { new[] { "mute", "Mute" }, new[] { "eq", "EQ" }, new[] { "mic", "Mic" } }) { string id = "app:" + key + ":" + k[0]; Button b = null; b = Ui.Btn(k[1] + " key: " + (w.Hot.Failed.Contains(id) ? "in use" : w.Hot.Label(id).ToLowerInvariant() == "not set" ? "none" : w.Hot.Label(id)), () => { if (w.S.Hot.ContainsKey(id)) { w.Hot.Set(id, null); Build(); } else w.Hot.Pick(b, id, Build); }); b.ToolTip = w.S.Hot.ContainsKey(id) ? "Click to remove this key" : "Set a key"; keys.Children.Add(b.Margin(0, 0, 6, 0)); }
             p.Children.Add(keys); p.Children.Add(Ui.Wrap("EQ adds a delay of about 50 ms, which is fine for music and chat. In fast shooters, leave it off for the game.").Margin(0, 8, 0, 0)); detail.Content = Ui.Card(a.Name, "These work without plugins and without Equalizer APO.", p);
         }

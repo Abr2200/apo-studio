@@ -16,9 +16,11 @@ namespace ApoStudio
     /// One shortcut: Windows modifier flags (1 Alt, 2 Ctrl, 4 Shift, 8 Win) and a virtual key. Saved as "mods,key".
     public class Combo
     {
+        // Windows' own names for these are unclear ("6" for ], "Next" for Page Down).
+        static readonly Dictionary<int, string> names = new Dictionary<int, string> { { 8, "Backspace" }, { 13, "Enter" }, { 33, "Page Up" }, { 34, "Page Down" }, { 44, "Print Screen" }, { 93, "Menu" }, { 106, "Num *" }, { 107, "Num +" }, { 109, "Num -" }, { 110, "Num ." }, { 111, "Num /" }, { 145, "Scroll Lock" }, { 186, ";" }, { 187, "=" }, { 188, "," }, { 189, "-" }, { 190, "." }, { 191, "/" }, { 192, "`" }, { 219, "[" }, { 220, "\\" }, { 221, "]" }, { 222, "'" } };
         public int Mods, Vk; public override string ToString() { return Mods + "," + Vk; }
         public static Combo Parse(string s) { int m, v; string[] p = (s ?? "").Split(','); return p.Length == 2 && int.TryParse(p[0], out m) && int.TryParse(p[1], out v) && v > 0 && v < 255 ? new Combo { Mods = m & 15, Vk = v } : null; }
-        public string Label { get { Key k = KeyInterop.KeyFromVirtualKey(Vk); string n = k >= Key.D0 && k <= Key.D9 ? ((char)Vk).ToString() : k == Key.OemTilde ? "`" : k.ToString().Replace("Oem", ""); return ((Mods & 2) != 0 ? "Ctrl + " : "") + ((Mods & 1) != 0 ? "Alt + " : "") + ((Mods & 4) != 0 ? "Shift + " : "") + ((Mods & 8) != 0 ? "Win + " : "") + n; } }
+        public string Label { get { string n; if (Vk >= 0x30 && Vk <= 0x39) n = ((char)Vk).ToString(); else if (Vk >= 0x60 && Vk <= 0x69) n = "Num " + (Vk - 0x60); else if (!names.TryGetValue(Vk, out n)) n = KeyInterop.KeyFromVirtualKey(Vk).ToString(); return ((Mods & 2) != 0 ? "Ctrl + " : "") + ((Mods & 1) != 0 ? "Alt + " : "") + ((Mods & 4) != 0 ? "Shift + " : "") + ((Mods & 8) != 0 ? "Win + " : "") + n; } }
         /// Keys people type with need Ctrl, Alt or Win, or typing anywhere would trigger them.
         public bool Safe { get { return (Mods & 11) != 0 || (Vk >= 0x70 && Vk <= 0x87) || (Vk >= 0x60 && Vk <= 0x6F) || Vk == 0x13 || Vk == 0x91 || Vk == 0x2D || Vk == 0x21 || Vk == 0x22 || Vk == 0x23 || Vk == 0x24 || (Vk >= 0xA6 && Vk <= 0xB7); } }
     }
@@ -65,21 +67,22 @@ namespace ApoStudio
         void Push() { try { ToolsFile.WriteMic(w.S.Audio); dirty = false; } catch (IOException) { hold.Start(); } catch (UnauthorizedAccessException ex) { dirty = false; w.Say(ex.Message, true); } } // file busy: the timer tries again
         public void Do(string a)
         {
-            if (a == "stopclips") { Board.Stop(); return; } if (a.StartsWith("clip:")) { w.BoardTab().PlayClip(a.Substring(5)); return; } if (a == "random") { w.BoardTab().PlayRandom(); return; }
+            if (a == "stopclips") { Board.Stop(); return; } if (a.StartsWith("clip:")) { w.BoardTab().Press(a.Substring(5)); return; } if (a == "random") { w.BoardTab().PlayRandom(); return; }
             if (a.StartsWith("app:")) { string[] p = a.Split(':'); if (p.Length == 3) { Osd(MixPage.Flip(w, p[1], p[2]), false); w.MixRedraw(); } return; } if (a == "keys") { SetSingle(!Single); w.BoardRedraw(); Osd(Single ? "Sound mode on: typing is blocked" : "Sound mode off", false); return; } if (a == "fps") { w.Fps.Toggle(); return; }
             if (a == "music:mic") { w.BoardTab().MusicMic(m => Osd(m, false)); return; } if (a.StartsWith("music:")) { string b = a.Substring(6); System.Threading.Tasks.Task.Run(() => Music.Press(b)); return; }
             if (a == "preset" || a.StartsWith("set:")) { string n = ToolsFile.UseSet(w, a == "preset" ? null : a.Substring(4)); w.AudioTab().Redraw(); Osd(n == null ? "No preset found" : "Preset: " + n, false); return; }
-            AudioTools t = w.S.Audio; if (!Directory.Exists(Env.ConfigDir)) return; w.AudioTab().Sync(); if ((a == "hold" || a == "pack") && t.PackKeys && !ToolsFile.MicLinked) w.AudioTab().Commit(); // its row was removed by hand: put it back
+            if (a == "mute") { ToggleMic(); return; } // works without Equalizer APO
+            AudioTools t = w.S.Audio; if (!Directory.Exists(Env.ConfigDir)) { w.Say("This needs Equalizer APO. See Settings, Setup and general.", true); return; } w.AudioTab().Sync(); if ((a == "hold" || a == "pack") && t.PackKeys && !ToolsFile.MicLinked) w.AudioTab().Commit(); // its row was removed by hand: put it back
             if (a == "easy" || a.StartsWith("easy:")) { string cur = Easy.Match(t.Bass, t.Mid, t.Clarity, t.Treble, t.Preamp); SetEasy(a == "easy" ? Easy.Names[(Array.IndexOf(Easy.Names, t.On ? cur : "Normal") + 1) % Easy.Names.Length] : a.Substring(5)); return; }
             switch (a)
             {
                 case "hold": if (Held) return; Combo c = Key("hold"); if (c == null) return; holdVk = c.Vk; Held = true; dirty = true; Push(); hold.Start(); Osd("PACKING", true); break;
                 case "pack": t.Packing = !t.Packing; PackTimer(); w.AudioTab().PackChanged(); if (t.PackKeys) { dirty = true; Push(); w.SaveSettings(); } else w.AudioTab().Commit(); Osd(t.Packing ? "Packing on" : "Packing off", false); break;
-                case "mute": try { AudioDevice d = Audio.Devices().FirstOrDefault(x => x.Input && x.Default); if (d == null) { Osd("No mic found", false); break; } Endpoint e = Audio.Open(d); bool m = !e.Mute; e.Mute = m; Osd(m ? "Mic muted" : "Mic on", false); } catch (COMException ex) { w.Say(ex.Message, true); } break;
                 case "voice": List<string> v = Fx.Voices.Keys.ToList(); SetVoice(v[(v.IndexOf(t.Voice ?? "None") + 1) % v.Count]); break;
                 case "fx": t.On = !t.On; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd(t.On ? "Sound effects on" : "Sound effects off", false); break;
             }
         }
+        void ToggleMic() { try { AudioDevice d = Audio.Devices().FirstOrDefault(x => x.Input && x.Default); if (d == null) { Osd("No mic found", false); return; } Endpoint e = Audio.Open(d); bool m = !e.Mute; e.Mute = m; Osd(m ? "Mic muted" : "Mic on", false); } catch (COMException ex) { w.Say(ex.Message, true); } }
         public void SetEasy(string n) { if (!Easy.Has(n)) return; double[] v = Easy.Get(n); AudioTools t = w.S.Audio; t.Bass = v[0]; t.Mid = v[1]; t.Clarity = v[2]; t.Treble = v[3]; t.Preamp = v[4]; t.EqName = "Flat"; t.Eq = new double[10].ToList(); t.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Preset: " + n, false); }
         public void SetVoice(string v) { w.S.Audio.Voice = v; if (v != "None") w.S.Audio.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Voice: " + v, false); }
         public void SetReverb(string n) { w.S.Audio.Reverb = n; if (w.S.Audio.ReverbAmount <= 0) w.S.Audio.ReverbAmount = 30; w.S.Audio.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Reverb: " + n, false); }

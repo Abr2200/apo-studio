@@ -110,22 +110,22 @@ namespace ApoStudio
         }
         /// Where friends hear things from, or "" when that is not set up.
         public string SendId { get { AudioDevice d = Send; return d == null ? "" : d.Id; } }
-        TextBlock song, songBy; Button songPlay, songMic; Song now = new Song(); bool asking; readonly System.Windows.Threading.DispatcherTimer listen = new System.Windows.Threading.DispatcherTimer();
+        SliderRow musicVol; TextBlock song, songBy; Button songPlay, songMic; Song now = new Song(); bool asking; readonly System.Windows.Threading.DispatcherTimer listen = new System.Windows.Threading.DispatcherTimer();
         public void Active(bool on) { listen.Stop(); if (on) { listen.Start(); Ask(); } }
         async void Ask() { if (asking || !w.IsVisible) return; asking = true; try { now = await Task.Run(() => Music.Now()); MusicShow(); } finally { asking = false; } }
         async void MusicPress(string b) { await Task.Run(() => Music.Press(b)); await Task.Delay(300); Ask(); }
         bool MicOn(string key) { AppMix m; return w.S.Apps.TryGetValue(key, out m) && m.Mic; } string MusicKey { get { return now.None ? "spotify" : now.Key; } }
         /// Turns the music app's sound in your mic on or off.
-        public async void MusicMic(Action<string> say) { try { now = await Task.Run(() => Music.Now()); } catch (Exception) { } string r = MixPage.Flip(w, MusicKey, "mic"); w.MixRedraw(); say(r); }
+        public async void MusicMic(Action<string> say) { try { now = await Task.Run(() => Music.Now()); } catch (Exception) { } string r = MixPage.Flip(w, MusicKey, "mic"); if (MicOn(MusicKey) && !w.Mix.Apps.Any(a => a.Key == MusicKey)) r = now.None ? "Your music plays in your mic when you start Spotify" : r + " once it plays sound"; w.MixRedraw(); say(r); }
         public void MusicShow()
         {
-            if (song == null) return; song.Text = now.None ? "Nothing is playing" : now.Title == "" ? MixPage.Label(now.Key) : now.Title; songBy.Text = now.None ? "Open Spotify and start a song. No login is needed here." : (now.Artist == "" ? "" : now.Artist + "  ·  ") + MixPage.Label(now.Key); songPlay.Content = Ui.Glyph(now.Playing ? "\uE769" : "\uE768", 15); songPlay.Tip(now.Playing ? "Pause" : "Play"); bool on = MicOn(MusicKey); songMic.Content = on ? "Friends hear your music - stop" : "Play music in my mic"; songMic.SetResourceReference(StyleProperty, on ? (object)"Primary" : typeof(Button));
+            if (song == null) return; AppMix cur; musicVol.Show(w.S.Apps.TryGetValue(MusicKey, out cur) ? cur.MicVol : 70); song.Text = now.None ? "Nothing is playing" : now.Title == "" ? MixPage.Label(now.Key) : now.Title; songBy.Text = now.None ? "Open Spotify and start a song. No login is needed here." : (now.Artist == "" ? "" : now.Artist + "  ·  ") + MixPage.Label(now.Key); songPlay.Content = Ui.Glyph(now.Playing ? "\uE769" : "\uE768", 15); songPlay.Tip(now.Playing ? "Pause" : "Play"); bool on = MicOn(MusicKey); songMic.Content = on ? "Friends hear your music - stop" : "Play music in my mic"; songMic.SetResourceReference(StyleProperty, on ? (object)"Primary" : typeof(Button));
         }
         FrameworkElement MusicCard()
         {
             song = Ui.Text("", "Text", 15, true); song.TextTrimming = TextTrimming.CharacterEllipsis; songBy = Ui.Text("", "Muted"); songPlay = Ui.Icon("\uE768", "Play", () => MusicPress("play"), 15); songMic = Ui.Btn("", () => MusicMic(m => { if (SendId != "") w.Say(m); }));
-            DockPanel d = new DockPanel(); StackPanel b = Ui.H(Ui.Icon("\uE892", "Previous song", () => MusicPress("prev"), 15), songPlay, Ui.Icon("\uE893", "Next song", () => MusicPress("next"), 15)); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); d.Children.Add(Ui.V(song, songBy.Margin(0, 2, 0, 0))); AppMix mx; double vol = w.S.Apps.TryGetValue(MusicKey, out mx) ? mx.MicVol : 70; MusicShow();
-            return Ui.Card("Music player", "Controls Spotify, or any other player that is running, and can play it into your mic.", Ui.V(d, Ui.W(songMic.Margin(0, 0, 8, 0), Ui.Btn("Open Spotify", () => MainWindow.Shell("spotify:")).Margin(0, 0, 8, 0), Ui.Btn("Music EQ and volume", () => w.Go(4))).Margin(0, 12, 0, 6), new SliderRow("Music for friends", "%", 0, 100, vol, 70, 1, v => { MixPage.Of(w, MusicKey).MicVol = v; w.MixChanged(); }, 170)));
+            DockPanel d = new DockPanel(); StackPanel b = Ui.H(Ui.Icon("\uE892", "Previous song", () => MusicPress("prev"), 15), songPlay, Ui.Icon("\uE893", "Next song", () => MusicPress("next"), 15)); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); d.Children.Add(Ui.V(song, songBy.Margin(0, 2, 0, 0))); AppMix mx; double vol = w.S.Apps.TryGetValue(MusicKey, out mx) ? mx.MicVol : 70; musicVol = new SliderRow("Music for friends", "%", 0, 100, vol, 70, 1, v => { MixPage.Of(w, MusicKey).MicVol = v; w.MixChanged(); }, 170); MusicShow();
+            return Ui.Card("Music player", "Controls Spotify, or any other player that is running, and can play it into your mic.", Ui.V(d, Ui.W(songMic.Margin(0, 0, 8, 0), Ui.Btn("Open Spotify", () => MainWindow.Shell("spotify:")).Margin(0, 0, 8, 0), Ui.Btn("Music EQ and volume", () => w.Go(4))).Margin(0, 12, 0, 6), musicVol));
         }
         /// One button: starts Voicemeeter, turns the right route on, picks the matching mic and checks it.
         async void Connect(Button b)
@@ -150,7 +150,10 @@ namespace ApoStudio
             if (send != null) to.Add(new KeyValuePair<string, Func<double>>(send.Id, () => s.BoardVol / 100 * c.Volume / 100)); if (s.BoardHearOn && me != null && (send == null || me.Id != send.Id)) to.Add(new KeyValuePair<string, Func<double>>(me.Id, () => s.BoardHearVol / 100 * c.Volume / 100));
             if (to.Count == 0) { w.Say("Choose where the soundboard plays first.", true); return; } Board.Start(c.Id, Path.Combine(Dir, c.File), s.BoardEven, c.Loop, to.ToArray());
         }
-        public void PlayRandom() { List<Clip> c = w.S.Clips; if (c.Count == 0) { w.Say("Add some sounds first.", true); return; } PlayClip(c[rnd.Next(c.Count)].Id); }
+        /// From a key: a repeating sound stops on the second press, any other starts over.
+        public void Press(string id) { Clip c = w.S.Clips.FirstOrDefault(x => x.Id == id); if (c != null && c.Loop && Board.Playing(id)) Board.Stop(id); else PlayClip(id); }
+        string before = "";
+        public void PlayRandom() { List<Clip> c = w.S.Clips.Count > 1 ? w.S.Clips.Where(x => x.Id != before).ToList() : w.S.Clips; if (c.Count == 0) { w.Say("Add some sounds first.", true); return; } before = c[rnd.Next(c.Count)].Id; PlayClip(before); }
         readonly Random rnd = new Random(); string filter = "";
         /// Lets another page start a sound and pick files.
         public void Toggle(string id) { if (Board.Playing(id)) Board.Stop(id); else PlayClip(id); }
@@ -211,7 +214,7 @@ namespace ApoStudio
         {
             AudioDevice mic = Mic; if (busy) return; if (mic == null || !Board.Virtual(mic) || (Board.NeedsVoicemeeter(mic) && !Board.VoicemeeterRunning)) { Tell(); return; } busy = true; b.IsEnabled = false; status.Text = "Checking… this takes a few seconds."; status.Res(TextBlock.ForegroundProperty, "Muted"); TextBlock mine = status;
             List<AudioDevice> outs = Outs.Where(Board.Virtual).OrderByDescending(d => d.Guid == w.S.BoardSend).ThenByDescending(d => d.Connection.Contains("AUX") || d.Connection.Contains("VAIO3")).ToList(); AudioDevice hit = null; string err = null; try { hit = await Task.Run(() => Board.Find(mic, outs)); } catch (Exception ex) { err = ex.Message; } busy = false;
-            if (hit != null) { w.S.BoardSend = hit.Guid; foundOk = true; found = "Working: sounds sent to “" + hit.Connection + "” reach “" + mic.Connection + "”."; w.SaveSettings(); Build(); return; } if (finder != null) finder.IsEnabled = true; if (mine != status) return;
+            if (hit != null) { w.S.BoardSend = hit.Guid; foundOk = true; found = "Working: sounds sent to “" + hit.Connection + "” reach “" + mic.Connection + "”."; w.SaveSettings(); Build(); return; } bool here = mine == status; Build(); if (!here) return;
             System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(mic.Connection, @"\bB\d\b"); status.Text = err ?? "None of your virtual devices reach “" + mic.Connection + "”. In Voicemeeter, turn on the " + (m.Success ? m.Value : "B1") + " button under one of the virtual inputs (for example AUX), then press this again."; status.Res(TextBlock.ForegroundProperty, "Warn");
         }
     }

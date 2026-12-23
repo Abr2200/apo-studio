@@ -74,7 +74,7 @@ namespace ApoStudio
                         if ((flags & 2) != 0) Array.Clear(raw, 0, len); else Marshal.Copy(p, raw, 0, len); cap.ReleaseBuffer(frames);
                         float lift = (float)Lift(), top = 0; if (was > 0 && Math.Abs(lift - was) > was * 0.2f) hush = Rate * 12 / 100; was = lift; if (hush > 0) { hush -= frames; Array.Clear(raw, 0, len); } // the old and new volume overlap for a moment: stay silent instead of risking a blast
                         for (int i = 0; i < len; i++) { raw[i] *= lift; // a volume change can arrive before the sound it applies to; anything impossibly loud is dropped below
-                            float v = Math.Abs(raw[i]); if (v > top) top = v; } if (top > 4) { Array.Clear(raw, 0, len); top = 0; } peak = Math.Max(top, peak * 0.9f);
+                            float v = Math.Abs(raw[i]); if (v > top) top = v; } if (top > 1.5f && lift > 2) { Array.Clear(raw, 0, len); top = 0; hush = Rate * 12 / 100; } peak = Math.Max(top, peak * 0.9f);
                         Biquad[] q = eq; if (q != last) { if (last == null || last.Length != q.Length) st = new double[q.Length * 4]; last = q; } Filter(raw, wet, len, q, st);
                         float up = (float)Boost; if (q.Length > 0 || up != 1) for (int i = 0; i < len; i++) wet[i] = Soft(wet[i] * up); foreach (Out o in outs) Push(o, o.Eq ? wet : raw, len);
                     }
