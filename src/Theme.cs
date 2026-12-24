@@ -73,6 +73,7 @@ namespace ApoStudio
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
         public List<string> Open = new List<string>(); public string Active = "", Device = "", Channel = "L", Layout = "Stereo";
         public List<Clip> Clips = new List<Clip>(); public string BoardMic = "", BoardSend = "", BoardHear = ""; public bool BoardHearOn = true, BoardEven = true; public double BoardVol = 70, BoardHearVol = 40;
+        public List<string> Folders = new List<string>(); public string Folder = "", SayText = "", SayVoice = "", DuckMic = "", Seen = ""; public bool ClipOn, DuckOn; public double SayRate, ClipSec = 30, DuckDepth = 70, DuckAt = -40, GateAmt = 3, MiniX = -100000, MiniY; public List<Profile> Games = new List<Profile>(); public Profile Before; public string InGame = "";
         public double W = 1100, H = 820, AnalysisH = 280, FpsSize = 18; public string FpsCorner = "Top left"; public Dictionary<string, AppMix> Apps = new Dictionary<string, AppMix>();
         static string FilePath { get { return Path.Combine(Env.DataDir, "settings.json"); } }
         public static Settings Load()
@@ -91,14 +92,22 @@ namespace ApoStudio
         }
         static double In(double v, double a, double b) { return Num.Clamp(v, a, b); }
         public static ThemeData Repair(ThemeData t) { t = Fill(t); t.Corner = In(t.Corner, 0, 16); t.Blur = In(t.Blur, 0, 40); t.Opacity = In(t.Opacity, 0.15, 1); t.Scale = In(t.Scale, 0.8, 1.6); t.LiveStrength = In(t.LiveStrength, 5, 100); return t; }
+        static Dictionary<string, AppMix> Repair(Dictionary<string, AppMix> d)
+        {
+            // Mic is cleared: never start sending an app to friends by itself.
+            d = d.Where(x => x.Value != null).ToDictionary(x => x.Key, x => Fill(x.Value)); foreach (AppMix m in d.Values) { m.Mic = false; m.Bass = In(m.Bass, -15, 15); m.Mid = In(m.Mid, -15, 15); m.Clear = In(m.Clear, -15, 15); m.Treble = In(m.Treble, -15, 15); m.MicVol = In(m.MicVol, 0, 100); } return d;
+        }
+        static Dictionary<string, string> Repair(Dictionary<string, string> d) { return d.Where(x => Combo.Parse(x.Value) != null).ToDictionary(x => x.Key, x => x.Value); }
+        static Profile Repair(Profile p) { p = Fill(p); p.Exe = p.Exe.ToLowerInvariant(); p.Audio = Repair(p.Audio); p.Audio.Packing = false; p.Apps = Repair(p.Apps); p.Hot = Repair(p.Hot); p.Vol = p.Vol.ToDictionary(x => x.Key, x => double.IsNaN(x.Value) ? 1 : In(x.Value, 0, 1)); return p; }
+        public static AudioTools Repair(AudioTools a)
+        {
+            a = Fill(a); a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 20); a.Bass = In(a.Bass, -15, 15); a.Mid = In(a.Mid, -15, 15); a.Clarity = In(a.Clarity, -15, 15); a.Treble = In(a.Treble, -15, 15); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100); a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); return a;
+        }
         public static Settings Repair(Settings s)
         {
-            s = Fill(s); s.Theme = Repair(s.Theme); AudioTools a = s.Audio = Fill(s.Audio); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); s.BoardVol = In(s.BoardVol, 0, 100); s.BoardHearVol = In(s.BoardHearVol, 0, 100);
-            s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) c.Volume = In(c.Volume, 0, 200); s.FpsSize = In(s.FpsSize, 10, 48);
-            // Mic is cleared: never start sending an app to friends by itself.
-            s.Apps = s.Apps.Where(x => x.Value != null).ToDictionary(x => x.Key, x => Fill(x.Value)); foreach (AppMix m in s.Apps.Values) { m.Mic = false; m.Bass = In(m.Bass, -15, 15); m.Mid = In(m.Mid, -15, 15); m.Clear = In(m.Clear, -15, 15); m.Treble = In(m.Treble, -15, 15); m.MicVol = In(m.MicVol, 0, 100); } foreach (string k in s.Hot.Where(x => Combo.Parse(x.Value) == null).Select(x => x.Key).ToList()) s.Hot.Remove(k);
-            a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 20); a.Bass = In(a.Bass, -15, 15); a.Mid = In(a.Mid, -15, 15); a.Clarity = In(a.Clarity, -15, 15); a.Treble = In(a.Treble, -15, 15); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100);
-            a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); return s;
+            s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); s.BoardVol = In(s.BoardVol, 0, 100); s.BoardHearVol = In(s.BoardHearVol, 0, 100);
+            s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) { c.Volume = In(c.Volume, 0, 200); c.Start = In(c.Start, 0, 3600); c.End = In(c.End, 0, 3600); c.FadeIn = In(c.FadeIn, 0, 60); c.FadeOut = In(c.FadeOut, 0, 60); } s.Folders = s.Folders.Where(x => !string.IsNullOrWhiteSpace(x)).Concat(s.Clips.Select(x => x.Folder).Where(x => x != "")).Distinct().ToList(); if (!s.Folders.Contains(s.Folder)) s.Folder = ""; s.SayRate = In(s.SayRate, -10, 10); s.ClipSec = s.ClipSec < 23 ? 15 : s.ClipSec > 45 ? 60 : 30; s.DuckDepth = In(s.DuckDepth, 10, 100); s.DuckAt = In(s.DuckAt, -70, -10); s.GateAmt = In(s.GateAmt, 0, 10); s.FpsSize = In(s.FpsSize, 10, 48);
+            s.Apps = Repair(s.Apps); s.Hot = Repair(s.Hot); return s;
         }
         /// Written beside the old file and then swapped in, so a crash or power cut cannot leave half a file.
         public void Save()

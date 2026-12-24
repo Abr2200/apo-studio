@@ -11,13 +11,13 @@ namespace ApoStudio
     public class Tap
     {
         [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IClient
+        internal interface IClient
         {
             [PreserveSig] int Initialize(int mode, int flags, long buffer, long period, ref Fmt f, IntPtr session); [PreserveSig] int GetBufferSize(out int n); [PreserveSig] int GetStreamLatency(out long t); [PreserveSig] int GetCurrentPadding(out int n);
             [PreserveSig] int IsFormatSupported(int m, IntPtr f, IntPtr c); [PreserveSig] int GetMixFormat(out IntPtr f); [PreserveSig] int GetDevicePeriod(out long a, out long b); [PreserveSig] int Start(); [PreserveSig] int Stop(); [PreserveSig] int Reset(); [PreserveSig] int SetEventHandle(IntPtr h); [PreserveSig] int GetService(ref Guid g, [MarshalAs(UnmanagedType.IUnknown)] out object o);
         }
         [ComImport, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface ICapture { [PreserveSig] int GetBuffer(out IntPtr p, out int frames, out int flags, out long pos, out long time); [PreserveSig] int ReleaseBuffer(int n); [PreserveSig] int GetNextPacketSize(out int n); }
+        internal interface ICapture { [PreserveSig] int GetBuffer(out IntPtr p, out int frames, out int flags, out long pos, out long time); [PreserveSig] int ReleaseBuffer(int n); [PreserveSig] int GetNextPacketSize(out int n); }
         [ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IRender { [PreserveSig] int GetBuffer(int n, out IntPtr p); [PreserveSig] int ReleaseBuffer(int n, int flags); }
         [ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -26,13 +26,13 @@ namespace ApoStudio
         interface IDone { void ActivateCompleted(IOperation op); }
         [ComImport, Guid("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAgile { }
         class Done : IDone, IAgile { public readonly ManualResetEvent E = new ManualResetEvent(false); public void ActivateCompleted(IOperation op) { E.Set(); } }
-        [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Fmt { public short tag, ch; public int rate, bytes; public short align, bits, extra; }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)] internal struct Fmt { public short tag, ch; public int rate, bytes; public short align, bits, extra; }
         [DllImport("mmdevapi", ExactSpelling = true, CharSet = CharSet.Unicode)] static extern int ActivateAudioInterfaceAsync(string path, [In] ref Guid iid, IntPtr args, IDone done, out IOperation op);
         [DllImport("avrt", CharSet = CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristicsW(string task, ref int index); [DllImport("avrt")] static extern bool AvRevertMmThreadCharacteristics(IntPtr h);
 
-        public const int Rate = 48000; const int Event = 0x40000, Loopback = 0x20000, Convert = unchecked((int)0x88000000);
-        static Fmt Float { get { Fmt f = new Fmt(); f.tag = 3; f.ch = 2; f.rate = Rate; f.bits = 32; f.align = 8; f.bytes = Rate * 8; return f; } }
-        static void Check(int hr, string what) { if (hr >= 0) return; if (hr == unchecked((int)0x88890004)) throw new Exception("The sound device was disconnected."); throw new Exception(what + " (0x" + hr.ToString("X8") + ")."); }
+        public const int Rate = 48000; internal const int Event = 0x40000, Loopback = 0x20000, Convert = unchecked((int)0x88000000);
+        internal static Fmt Float { get { Fmt f = new Fmt(); f.tag = 3; f.ch = 2; f.rate = Rate; f.bits = 32; f.align = 8; f.bytes = Rate * 8; return f; } }
+        internal static void Check(int hr, string what) { if (hr >= 0) return; if (hr == unchecked((int)0x88890004)) throw new Exception("The sound device was disconnected."); throw new Exception(what + " (0x" + hr.ToString("X8") + ")."); }
         public static bool Supported { get { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) { int b; return k != null && int.TryParse(k.GetValue("CurrentBuildNumber") as string, out b) && b >= 19041; } } }
 
         static IClient Open(int pid)

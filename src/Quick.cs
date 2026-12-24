@@ -28,7 +28,7 @@ namespace ApoStudio
     /// Global hotkeys, hold to pack, on-screen message and tray icon.
     public class Quick : IDisposable
     {
-        public static readonly string[][] Actions = { new[] { "hold", "Hold to pack", "Super loud only while you hold the key" }, new[] { "pack", "Packing on or off", "" }, new[] { "mute", "Mute or unmute my mic", "Uses your default mic" }, new[] { "voice", "Next voice style", "Turns sound effects on if they are off" }, new[] { "fx", "Sound effects on or off", "" }, new[] { "preset", "Next of my presets", "Switches between the files your config.txt includes" }, new[] { "random", "Play a random sound", "From your soundboard" }, new[] { "easy", "Next simple preset", "Bass, Clear, Gaming and more" }, new[] { "music:play", "Play or pause music", "Spotify or another player" }, new[] { "music:next", "Next song", "" }, new[] { "music:prev", "Previous song", "" }, new[] { "music:mic", "Music in my mic", "Friends hear your music too" }, new[] { "keys", "Sound mode on or off", "Lets single letters and numbers on the Soundboard keyboard work" }, new[] { "fps", "FPS counter on or off", "Windows asks for permission each time you turn it on" } };
+        public static readonly string[][] Actions = { new[] { "hold", "Hold to pack", "Super loud only while you hold the key" }, new[] { "pack", "Packing on or off", "" }, new[] { "mute", "Mute or unmute my mic", "Uses your default mic" }, new[] { "voice", "Next voice style", "Turns sound effects on if they are off" }, new[] { "fx", "Sound effects on or off", "" }, new[] { "preset", "Next of my presets", "Switches between the files your config.txt includes" }, new[] { "random", "Play a random sound", "From your soundboard" }, new[] { "folder", "Next sound folder", "The same key can play a different sound in each folder" }, new[] { "clipthat", "Clip that", "Saves the last seconds you heard as a sound. Turn it on at the Soundboard page first" }, new[] { "say", "Say the text again", "What you typed under Text to speech" }, new[] { "mini", "Mini mixer", "A small window with app volumes on top of your game" }, new[] { "easy", "Next simple preset", "Bass, Clear, Gaming and more" }, new[] { "music:play", "Play or pause music", "Spotify or another player" }, new[] { "music:next", "Next song", "" }, new[] { "music:prev", "Previous song", "" }, new[] { "music:mic", "Music in my mic", "Friends hear your music too" }, new[] { "keys", "Sound mode on or off", "Lets single letters and numbers on the Soundboard keyboard work" }, new[] { "fps", "FPS counter on or off", "Windows asks for permission each time you turn it on" } };
         public bool Single { get; private set; } public void SetSingle(bool on) { Single = on; Register(); }
         /// Short name of anything a key can do.
         public string Describe(string id)
@@ -52,22 +52,29 @@ namespace ApoStudio
         public void PackTimer() { packT.Stop(); AudioTools t = w.S.Audio; if (t.Packing && t.PackOff > 0) { packT.Interval = TimeSpan.FromSeconds(t.PackOff); packT.Start(); } }
         Combo Key(string a) { string s; return w.S.Hot.TryGetValue(a, out s) ? Combo.Parse(s) : null; }
         public string Label(string a) { Combo c = Key(a); return c == null ? "Not set" : c.Label; }
-        public void Set(string a, Combo c) { foreach (string k in w.S.Hot.Where(x => c != null && x.Value == c.ToString()).Select(x => x.Key).ToList()) w.S.Hot.Remove(k); if (c == null) w.S.Hot.Remove(a); else w.S.Hot[a] = c.ToString(); Register(); w.SaveSettings(); }
+        public void Set(string a, Combo c) { foreach (string k in w.S.Hot.Where(x => c != null && x.Value == c.ToString() && !Share(x.Key, a)).Select(x => x.Key).ToList()) w.S.Hot.Remove(k); if (c == null) w.S.Hot.Remove(a); else w.S.Hot[a] = c.ToString(); Register(); w.SaveSettings(); }
+        /// Two sounds in different folders may use the same key; the open folder decides which one plays.
+        public bool Share(string a, string b) { if (a == b || !a.StartsWith("clip:") || !b.StartsWith("clip:")) return false; Clip x = w.S.Clips.FirstOrDefault(c => "clip:" + c.Id == a), y = w.S.Clips.FirstOrDefault(c => "clip:" + c.Id == b); return x != null && y != null && x.Folder != y.Folder; }
+        /// What a key does right now.
+        public string Who(string combo)
+        {
+            List<string> all = w.S.Hot.Where(x => x.Value == combo).Select(x => x.Key).ToList(); if (all.Count < 2) return all.FirstOrDefault(); Func<string, string> at = id => { Clip c = w.S.Clips.FirstOrDefault(x => "clip:" + x.Id == id); return c == null ? null : c.Folder; }; return all.FirstOrDefault(x => at(x) == w.S.Folder) ?? all.FirstOrDefault(x => at(x) == "") ?? all[0];
+        }
         public void Unregister() { foreach (int i in ids.Keys) UnregisterHotKey(src.Handle, i); ids.Clear(); }
         public void Register()
         {
-            Unregister(); Failed.Clear(); int id = 1; const int NoRepeat = 0x4000; List<KeyValuePair<string, Combo>> all = w.S.Hot.Keys.Select(a => new KeyValuePair<string, Combo>(a, Key(a))).Where(x => x.Value != null && (Single || x.Value.Safe)).ToList();
-            foreach (KeyValuePair<string, Combo> k in all) { if (RegisterHotKey(src.Handle, id, k.Value.Mods | NoRepeat, k.Value.Vk)) ids[id] = k.Key; else Failed.Add(k.Key); id++; }
+            Unregister(); Failed.Clear(); int id = 1; const int NoRepeat = 0x4000; List<KeyValuePair<string, Combo>> all = w.S.Hot.Values.Distinct().Select(a => new KeyValuePair<string, Combo>(a, Combo.Parse(a))).Where(x => x.Value != null && (Single || x.Value.Safe)).ToList(); HashSet<string> taken = new HashSet<string>();
+            foreach (KeyValuePair<string, Combo> k in all) { if (RegisterHotKey(src.Handle, id, k.Value.Mods | NoRepeat, k.Value.Vk)) ids[id] = k.Key; else { taken.Add(k.Key); foreach (string a in w.S.Hot.Where(x => x.Value == k.Key).Select(x => x.Key)) Failed.Add(a); } id++; }
             // A plain key should still work while Shift (sprint) or Ctrl (crouch) is held in a game.
-            foreach (KeyValuePair<string, Combo> k in all) if (k.Value.Mods == 0 && k.Value.Safe && !Failed.Contains(k.Key)) foreach (int m in new[] { 4, 2, 6 }) { if (RegisterHotKey(src.Handle, id, m | NoRepeat, k.Value.Vk)) ids[id] = k.Key; id++; }
+            foreach (KeyValuePair<string, Combo> k in all) if (k.Value.Mods == 0 && k.Value.Safe && !taken.Contains(k.Key)) foreach (int m in new[] { 4, 2, 6 }) { if (RegisterHotKey(src.Handle, id, m | NoRepeat, k.Value.Vk)) ids[id] = k.Key; id++; }
             bool keys = Key("hold") != null || Key("pack") != null; if (keys != w.S.Audio.PackKeys) { w.S.Audio.PackKeys = keys; w.Dispatcher.BeginInvoke((Action)(() => w.AudioTab().Commit())); }
         }
-        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { string a; if (msg == 0x312 && ids.TryGetValue(wp.ToInt32(), out a)) { handled = true; Do(a); } return IntPtr.Zero; }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { string a; if (msg == 0x312 && ids.TryGetValue(wp.ToInt32(), out a)) { handled = true; a = Who(a); if (a != null) Do(a); } return IntPtr.Zero; }
         /// Writes only the small mic file; the main config already points at it.
         void Push() { try { ToolsFile.WriteMic(w.S.Audio); dirty = false; } catch (IOException) { hold.Start(); } catch (UnauthorizedAccessException ex) { dirty = false; w.Say(ex.Message, true); } } // file busy: the timer tries again
         public void Do(string a)
         {
-            if (a == "stopclips") { Board.Stop(); return; } if (a.StartsWith("clip:")) { w.BoardTab().Press(a.Substring(5)); return; } if (a == "random") { w.BoardTab().PlayRandom(); return; }
+            if (a == "stopclips") { Board.Stop(); return; } if (a.StartsWith("clip:")) { w.BoardTab().Press(a.Substring(5)); return; } if (a == "random") { w.BoardTab().PlayRandom(); return; } if (a == "folder") { Osd("Sounds: " + w.BoardTab().NextFolder(), false); return; } if (a == "say") { w.BoardTab().Speak(); return; } if (a == "clipthat") { Clipped(); return; } if (a == "mini") { w.MiniToggle(); return; }
             if (a.StartsWith("app:")) { string[] p = a.Split(':'); if (p.Length == 3) { Osd(MixPage.Flip(w, p[1], p[2]), false); w.MixRedraw(); } return; } if (a == "keys") { SetSingle(!Single); w.BoardRedraw(); Osd(Single ? "Sound mode on: typing is blocked" : "Sound mode off", false); return; } if (a == "fps") { w.Fps.Toggle(); return; }
             if (a == "music:mic") { w.BoardTab().MusicMic(m => Osd(m, false)); return; } if (a.StartsWith("music:")) { string b = a.Substring(6); System.Threading.Tasks.Task.Run(() => Music.Press(b)); return; }
             if (a == "preset" || a.StartsWith("set:")) { string n = ToolsFile.UseSet(w, a == "preset" ? null : a.Substring(4)); w.AudioTab().Redraw(); Osd(n == null ? "No preset found" : "Preset: " + n, false); return; }
@@ -82,12 +89,14 @@ namespace ApoStudio
                 case "fx": t.On = !t.On; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd(t.On ? "Sound effects on" : "Sound effects off", false); break;
             }
         }
+        async void Clipped() { string s = await w.BoardTab().ClipThat(); Osd(s, false); w.Say(s); }
         void ToggleMic() { try { AudioDevice d = Audio.Devices().FirstOrDefault(x => x.Input && x.Default); if (d == null) { Osd("No mic found", false); return; } Endpoint e = Audio.Open(d); bool m = !e.Mute; e.Mute = m; Osd(m ? "Mic muted" : "Mic on", false); } catch (COMException ex) { w.Say(ex.Message, true); } }
         public void SetEasy(string n) { if (!Easy.Has(n)) return; double[] v = Easy.Get(n); AudioTools t = w.S.Audio; t.Bass = v[0]; t.Mid = v[1]; t.Clarity = v[2]; t.Treble = v[3]; t.Preamp = v[4]; t.EqName = "Flat"; t.Eq = new double[10].ToList(); t.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Preset: " + n, false); }
         public void SetVoice(string v) { w.S.Audio.Voice = v; if (v != "None") w.S.Audio.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Voice: " + v, false); }
         public void SetReverb(string n) { w.S.Audio.Reverb = n; if (w.S.Audio.ReverbAmount <= 0) w.S.Audio.ReverbAmount = 30; w.S.Audio.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Reverb: " + n, false); }
         public void SetEq(string n) { AudioTools t = w.S.Audio; t.EqName = n; t.Eq = Fx.Eq[n].ToList(); t.On = true; w.AudioTab().Commit(); w.AudioTab().Redraw(); Osd("Equalizer: " + n, false); }
 
+        public void Show(string s) { Osd(s, false); }
         /// Small message at the top of the screen. Never takes focus or clicks.
         void Osd(string s, bool stay)
         {

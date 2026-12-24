@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace ApoStudio
 {
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
         public static MainWindow I; public Settings S; public List<AudioDevice> Devices = new List<AudioDevice>();
         public readonly List<ConfigDoc> Docs = new List<ConfigDoc>(); public ConfigDoc Cur;
@@ -39,7 +39,7 @@ namespace ApoStudio
             ApplyTheme(); SourceInitialized += delegate { Theming.TitleBar(this, S.Theme); }; Activated += delegate { UpdatePause(); CheckDisk(); }; Deactivated += delegate { UpdatePause(); }; StateChanged += delegate { UpdatePause(); };
             PreviewKeyDown += Keys; DragOver += (o, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Copy; e.Handled = true; } }; Drop += FilesDropped; Closing += OnClosing;
             Mix = new Mixer(); Fps = new FpsCounter(this); PreviewMouseMove += (o, e) => Back.Live.Mouse(e.GetPosition(Back), false); PreviewMouseDown += (o, e) => Back.Live.Mouse(e.GetPosition(Back), true); MouseLeave += delegate { Back.Live.Mouse(new Point(-999, -999), false); };
-            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Ready = true;
+            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
         }
 
         public Quick Hot; public bool Ready, Leaving, Again; public Updater Up;
@@ -49,7 +49,7 @@ namespace ApoStudio
         public BoardPage BoardTab() { if (boardP == null) pages[3] = boardP = new BoardPage(this); return boardP; }
         public MixPage MixTab() { if (mixP == null) pages[4] = mixP = new MixPage(this); return mixP; }
         /// Hands the mixer the current choices and saves them.
-        public void MixChanged() { Mix.Set(S.Apps, BoardTab().SendId); SaveSettings(); }
+        public void MixChanged() { Mix.Set(S.Apps, BoardTab().SendId); BoardTab().Care(); SaveSettings(); }
         public void MixRedraw() { if (mixP != null) mixP.Redraw(); if (boardP != null) boardP.MusicShow(); } public void BoardRedraw() { if (page.Content == boardP && boardP != null) boardP.Build(); }
         public void ReloadDevices()
         {
@@ -77,6 +77,7 @@ namespace ApoStudio
             m.Items.Add(Ui.Sub("_Edit", Ui.Item("Undo", () => { if (Cur != null) Cur.Undo(); }, "Ctrl+Z"), Ui.Item("Redo", () => { if (Cur != null) Cur.Redo(); }, "Ctrl+Y"), new Separator(), Ui.Item("Cut", CutRows, "Ctrl+X"), Ui.Item("Copy", CopyRows, "Ctrl+C"), Ui.Item("Paste", PasteRows, "Ctrl+V"), Ui.Item("Delete", DeleteRows, "Del"), Ui.Item("Select all", () => { if (Cur != null) lists[Cur].SelectAll(); }, "Ctrl+A"), new Separator(), Ui.Item("Paste AutoEq or REW filters", ImportFilters)));
             m.Items.Add(Ui.Sub("_View", Ui.Item("Show or hide analysis panel", () => { S.ShowAnalysis = !S.ShowAnalysis; ShowAnalysis(); }), new Separator(), Ui.Item("Equalizer", () => Go(0), "Ctrl+1"), Ui.Item("Audio", () => Go(1), "Ctrl+2"), Ui.Item("Settings", () => Go(2), "Ctrl+3"), Ui.Item("Soundboard", () => Go(3), "Ctrl+4"), Ui.Item("Mixer", () => Go(4), "Ctrl+5"), new Separator(), Ui.Item("Search settings and sounds", () => { Go(2); SettingsP.FocusSearch(); }, "Ctrl+F")));
             m.Items.Add(Ui.Sub("_Settings", Ui.Item("Get plugins…", () => { Go(2); SettingsP.Show("Plugins"); }), Ui.Item("Colors and background…", () => { Go(2); SettingsP.Show("Appearance"); }), new Separator(), Ui.Item("Choose which devices use the equalizer…", DeviceSelector), Ui.Item("Open the original editor", OriginalEditor)));
+            m.Items.Add(Ui.Sub("_Help", Ui.Item("First-start guide", Guide), Ui.Item("What's new", () => WhatsNew())));
             d.Children.Add(m); return d;
         }
         FrameworkElement ToolBar()
@@ -210,7 +211,7 @@ namespace ApoStudio
         void CloseDoc(ConfigDoc d) { if (d.Lines.Any(vst.ContainsKey)) { Say("Close the plugin window from " + d.Name + " first.", true); return; } if (d == Cur) Commit(); if (!Docs.Contains(d) || !Confirm(d)) return; int i = Docs.IndexOf(d); Docs.Remove(d); lists.Remove(d); if (Docs.Count == 0) New(); else if (d == Cur) Select(Docs[Math.Min(i, Docs.Count - 1)]); else Tabs(); }
         void OnClosing(object o, System.ComponentModel.CancelEventArgs e)
         {
-            Commit(); if (AudioP != null) AudioP.Flush(); saveT.Stop(); AutoSave(); if (S.Tray && !Leaving) { e.Cancel = true; Remember(); Hide(); if (AudioP != null) AudioP.Active(false); UpdatePause(); Hot.Hidden(); FlushSettings(); return; } foreach (ConfigDoc d in Docs.ToList()) if (!Confirm(d)) { e.Cancel = true; Leaving = false; return; } Hot.Dispose(); Fps.Dispose(); Mix.Dispose(); Vm.Close();
+            Commit(); if (AudioP != null) AudioP.Flush(); saveT.Stop(); AutoSave(); if (S.Tray && !Leaving) { e.Cancel = true; Remember(); Hide(); if (AudioP != null) AudioP.Active(false); UpdatePause(); Hot.Hidden(); FlushSettings(); return; } foreach (ConfigDoc d in Docs.ToList()) if (!Confirm(d)) { e.Cancel = true; Leaving = false; return; } if (Remote != null) Remote.Dispose(); CloseSheet(); Play.End(); AudioTab().Flush(); if (mini != null) MiniToggle(); BoardTab().EndMore(); Hot.Dispose(); Fps.Dispose(); Mix.Dispose(); Vm.Close();
             foreach (Process p in vst.Values.ToList()) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             Remember(); FlushSettings();
         }
@@ -225,6 +226,7 @@ namespace ApoStudio
         void Keys(object o, KeyEventArgs e)
         {
             if (Quick.Capture != null) { e.Handled = true; Quick.Capture(e); return; }
+            if (sheet != null) { if (e.Key == Key.Escape) { e.Handled = true; CloseSheet(); } return; }
             bool ctrl = Keyboard.Modifiers == ModifierKeys.Control, text = Keyboard.FocusedElement is TextBox; Action a = null;
             if (ctrl) switch (e.Key) { case Key.S: Commit(); a = () => Save(Cur); break; case Key.N: a = New; break; case Key.O: a = OpenDialog; break; case Key.D1: a = () => Go(0); break; case Key.D2: a = () => Go(1); break; case Key.D3: a = () => Go(2); break; case Key.D4: a = () => Go(3); break; case Key.D5: a = () => Go(4); break; case Key.F: a = () => { Go(2); SettingsP.FocusSearch(); }; break; }
             if (a == null && !text && page.Content == eq && Cur != null) { if (ctrl) switch (e.Key) { case Key.Z: a = Cur.Undo; break; case Key.Y: a = Cur.Redo; break; case Key.X: a = CutRows; break; case Key.C: a = CopyRows; break; case Key.V: a = PasteRows; break; } else if (e.Key == Key.Delete) a = DeleteRows; }
@@ -236,6 +238,7 @@ namespace ApoStudio
         {
             string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f == null) return; e.Handled = true; List<string> plug = new List<string>(); // sounds go to the soundboard when it is open; mp3 and friends can't be anything else
             string[] snd = f.Where(p => BoardPage.IsSound(p) && (page.Content == boardP && boardP != null || !".wav.flac.ogg".Contains(System.IO.Path.GetExtension(p).ToLowerInvariant()))).ToArray(); if (snd.Length > 0) { Go(3); BoardTab().AddFiles(snd); f = f.Except(snd).ToArray(); }
+            string pack = f.FirstOrDefault(x => x.EndsWith(Pack.Ext, StringComparison.OrdinalIgnoreCase)); if (pack != null) OpenPack(pack);
             foreach (string p in f) switch (System.IO.Path.GetExtension(p).ToLowerInvariant()) { case ".txt": OpenFile(p); break; case ".gif": case ".png": case ".jpg": case ".jpeg": case ".bmp": S.Theme.Image = p; ApplyTheme(); if (SettingsP != null) SettingsP.Rebuild(); break; case ".dll": case ".zip": plug.Add(p); break; case ".wav": case ".flac": case ".ogg": Go(0); AddRows(new[] { "Convolution: " + Relative(p, Cur) }, null); break; }
             if (plug.Count > 0) await InstallFrom(plug);
         }

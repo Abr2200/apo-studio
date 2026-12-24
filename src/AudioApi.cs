@@ -87,6 +87,7 @@ namespace ApoStudio
             return h;
         }
         internal static IMMDevice Get(string id) { IMMDevice d; Marshal.ThrowExceptionForHR(Enumerator().GetDevice(id, out d)); return d; }
+        public static string DefaultOutput() { IMMDevice d; string id; return Enumerator().GetDefaultAudioEndpoint(0, 0, out d) == 0 && d != null && d.GetId(out id) == 0 ? id : null; }
         /// Connected outputs, without reading their names.
         public static List<string> OutputIds() { List<string> r = new List<string>(); IMMDeviceCollection c; if (Enumerator().EnumAudioEndpoints(0, 1, out c) != 0) return r; int n; c.GetCount(out n); for (int i = 0; i < n; i++) { IMMDevice d; string id; if (c.Item(i, out d) == 0 && d.GetId(out id) == 0) r.Add(id); } return r; }
         public static Endpoint Open(AudioDevice a) { return new Endpoint(Get(a.Id)); }

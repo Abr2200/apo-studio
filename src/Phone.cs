@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace ApoStudio
+{
+    /// A small web page for a phone on the same Wi-Fi, with buttons for sounds, music and app mutes. Off until it is switched on, and off again after a restart.
+    /// A phone must send the PIN shown on the PC. Only addresses inside a home network are answered.
+    public class Phone : IDisposable
+    {
+        public const int First = 8377, Tries = 5, MaxHead = 8192, MaxBody = 512; TcpListener l; readonly object gate = new object(); readonly HashSet<string> tokens = new HashSet<string>(); int wrong, busy; volatile bool stop;
+        public string Pin { get; private set; } public int Port { get; private set; } public bool On { get { return l != null; } } public bool Locked { get { return wrong >= Tries; } } public int Phones { get { lock (gate) return tokens.Count; } } public event Action Changed; readonly Func<string> list; readonly Func<string, bool> press; readonly Func<string[]> colors;
+        /// list gives the buttons as JSON; press runs one of them and says whether it was allowed.
+        public Phone(Func<string> list, Func<string, bool> press, Func<string[]> colors) { this.list = list; this.press = press; this.colors = colors; }
+        static byte[] Random(int n) { byte[] b = new byte[n]; using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(b); return b; }
+        public void Start(bool onlyHere)
+        {
+            Dispose(); stop = false; wrong = 0; lock (gate) tokens.Clear(); Pin = (BitConverter.ToUInt32(Random(4), 0) % 1000000).ToString("000000"); for (int p = First; ; p++) try { TcpListener t = new TcpListener(onlyHere ? IPAddress.Loopback : IPAddress.Any, p); t.Server.ExclusiveAddressUse = true; t.Start(20); l = t; Port = p; break; } catch (SocketException) { if (p >= First + 20) throw; }
+            TcpListener mine = l; Thread th = new Thread(() => { while (!stop) { TcpClient c; try { c = mine.AcceptTcpClient(); } catch (SocketException) { if (mine != l || stop) return; Thread.Sleep(50); continue; } catch (ObjectDisposedException) { return; } catch (InvalidOperationException) { return; } if (Interlocked.Increment(ref busy) > 16) { Interlocked.Decrement(ref busy); c.Close(); continue; } ThreadPool.QueueUserWorkItem(o => { try { Serve(c); } catch (Exception) { } finally { Interlocked.Decrement(ref busy); c.Close(); } }); } }); th.IsBackground = true; th.Start(); Ping();
+        }
+        public void Dispose() { stop = true; TcpListener t = l; l = null; if (t != null) { t.Stop(); Ping(); } }
+        void Ping() { Action c = Changed; if (c != null) c(); }
+        /// Home network, or this PC itself.
+        public static bool Near(IPAddress a) { if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4(); if (IPAddress.IsLoopback(a)) return true; byte[] b = a.GetAddressBytes(); return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] < 32) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)); }
+        /// This PC's address on the network that leads to the router.
+        public static string Address() { try { foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up && x.NetworkInterfaceType != NetworkInterfaceType.Loopback)) { IPInterfaceProperties p = n.GetIPProperties(); if (!p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))) continue; UnicastIPAddressInformation a = p.UnicastAddresses.FirstOrDefault(x => x.Address.AddressFamily == AddressFamily.InterNetwork && Near(x.Address)); if (a != null) return a.Address.ToString(); } } catch (NetworkInformationException) { } return null; }
+        static bool Same(string a, string b) { if (a == null || b == null || a.Length != b.Length) return false; int d = 0; for (int i = 0; i < a.Length; i++) d |= a[i] ^ b[i]; return d == 0; }
+
+        void Serve(TcpClient c)
+        {
+            c.ReceiveTimeout = c.SendTimeout = 4000; if (!Near(((IPEndPoint)c.Client.RemoteEndPoint).Address)) return; NetworkStream s = c.GetStream(); DateTime end = DateTime.UtcNow.AddSeconds(6); byte[] b = new byte[MaxHead]; int n = 0, head = -1; while (head < 0) { if (n == b.Length || DateTime.UtcNow > end) return; int k = s.Read(b, n, b.Length - n); if (k == 0) return; n += k; for (int i = Math.Max(3, n - k); i < n; i++) if (b[i] == 10 && b[i - 1] == 13 && b[i - 2] == 10 && b[i - 3] == 13) { head = i + 1; break; } }
+            string[] lines = Encoding.ASCII.GetString(b, 0, head).Split(new[] { "\r\n" }, StringSplitOptions.None), r = lines[0].Split(' '); if (r.Length != 3) { Send(s, 400, "text/plain", ""); return; } Dictionary<string, string> h = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (string x in lines.Skip(1)) { int i = x.IndexOf(':'); if (i > 0) h[x.Substring(0, i)] = x.Substring(i + 1).Trim(); }
+            // Only a plain address is a valid host name here, so another website cannot point its own name at this PC.
+            string host; h.TryGetValue("Host", out host); IPAddress ip; if (host == null || !IPAddress.TryParse(host.Split(':')[0], out ip) || !ip.Equals(((IPEndPoint)c.Client.LocalEndPoint).Address)) { Send(s, 403, "text/plain", ""); return; }
+            string from; if (h.TryGetValue("Origin", out from) && from != "http://" + host) { Send(s, 403, "text/plain", ""); return; } // a page from somewhere else
+            string body = ""; if (r[0] == "POST") { string cl; int len; if (!h.TryGetValue("Content-Length", out cl) || !int.TryParse(cl, out len) || len < 0 || len > MaxBody) { Send(s, 413, "text/plain", ""); return; } byte[] d = new byte[len]; int have = Math.Min(len, n - head); Buffer.BlockCopy(b, head, d, 0, have); while (have < len) { if (DateTime.UtcNow > end) return; int k = s.Read(d, have, len - have); if (k == 0) return; have += k; } body = Encoding.UTF8.GetString(d); }
+            string at = r[0] + " " + r[1]; if (at == "GET /") { Send(s, 200, "text/html; charset=utf-8", Html()); return; } if (at == "POST /pin") { Unlock(s, body.Trim()); return; } string tok; h.TryGetValue("X-Token", out tok); bool ok; lock (gate) ok = tok != null && tokens.Any(t => Same(t, tok)); if (!ok) { Send(s, 401, "text/plain", ""); return; }
+            if (at == "GET /list") Send(s, 200, "application/json", list()); else if (at == "POST /do") Send(s, press(body) ? 200 : 404, "application/json", "{}"); else Send(s, 404, "text/plain", "");
+        }
+        void Unlock(NetworkStream s, string pin)
+        {
+            string t = null; lock (gate) { if (Locked) { } else if (Same(pin, Pin)) { wrong = 0; t = BitConverter.ToString(Random(24)).Replace("-", ""); if (tokens.Count >= 20) tokens.Clear(); tokens.Add(t); } else wrong++; } Send(s, t != null ? 200 : Locked ? 423 : 401, "text/plain", t ?? ""); Ping(); if (t == null) Thread.Sleep(300);
+        }
+        static void Send(NetworkStream s, int code, string type, string body)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(body), h = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + (code == 200 ? " OK" : " No") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.Length + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n"); s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); s.Flush();
+        }
+        string Html() { string[] c = colors(); return Page.Replace("@bg", c[0]).Replace("@panel", c[1]).Replace("@text", c[2]).Replace("@muted", c[3]).Replace("@accent", c[4]).Replace("@on", c[5]).Replace("@btn", c[6]).Replace("@line", c[7]); }
+        const string Page = @"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>APO Studio remote</title><style>
+*{box-sizing:border-box;margin:0}body{background:@bg;color:@text;font:16px 'Segoe UI',system-ui,sans-serif;padding:16px 14px 90px;max-width:760px;margin:auto}h1{font-size:19px;margin-bottom:14px}h2{font-size:14px;color:@muted;margin:20px 0 8px;font-weight:600}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:9px}button{font:inherit;color:@text;background:@btn;border:1px solid @line;border-radius:7px;min-height:58px;padding:8px 10px;overflow-wrap:anywhere;touch-action:manipulation}button:active,button.on{background:@accent;color:@on}button:focus-visible,input:focus-visible{outline:3px solid @accent;outline-offset:2px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:@panel;border-top:1px solid @line;padding:10px 14px;display:flex;gap:9px}#bar button{flex:1;min-height:50px}form{display:flex;gap:9px;margin:14px 0}input{font:inherit;font-size:22px;letter-spacing:4px;width:170px;padding:10px;background:@panel;color:@text;border:1px solid @line;border-radius:7px}#say{color:@muted;min-height:22px}[hidden]{display:none!important}</style></head><body>
+<h1>APO Studio remote</h1><div id=lock><p>Type the PIN shown on your PC.</p><form id=f><input id=pin inputmode=numeric maxlength=6 autocomplete=off aria-label=PIN><button>Connect</button></form></div><p id=say role=status></p><div id=all hidden></div><div id=bar hidden></div><script>
+var t=sessionStorage.getItem('t')||'',$=function(i){return document.getElementById(i)};function say(s){$('say').textContent=s}
+function call(m,u,b){return fetch(u,{method:m,body:b,headers:{'X-Token':t}}).then(function(r){if(r.status==401){t='';sessionStorage.removeItem('t');show(false);throw 0}return r})}
+function show(on){$('lock').hidden=on;$('all').hidden=$('bar').hidden=!on}
+function btn(p,b){var e=document.createElement('button');e.textContent=b.n;if(b.on)e.className='on';e.onclick=function(){call('POST','/do',b.i).then(function(r){say(r.ok?'':'That is no longer there.');setTimeout(load,250)}).catch(lost)};p.appendChild(e)}
+function lost(){if(t)say('Your PC does not answer. Is the phone remote still on?')}
+var last='';function load(){if(!t||document.hidden)return;call('GET','/list').then(function(r){return r.text()}).then(function(x){show(true);if($('say').textContent.indexOf('Your PC')==0)say('');if(x==last)return;last=x;var d=JSON.parse(x),a=$('all'),b=$('bar');a.textContent='';b.textContent='';d.groups.forEach(function(g){if(!g.b.length)return;var h=document.createElement('h2');h.textContent=g.n;a.appendChild(h);var k=document.createElement('div');k.className='g';g.b.forEach(function(q){btn(k,q)});a.appendChild(k)});d.bar.forEach(function(q){btn(b,q)})}).catch(lost)}
+$('f').onsubmit=function(e){e.preventDefault();fetch('/pin',{method:'POST',body:$('pin').value}).then(function(r){return r.text().then(function(x){if(r.ok){t=x;sessionStorage.setItem('t',t);$('pin').value='';say('');last='';load()}else say(r.status==423?'Too many wrong tries. Turn the remote off and on again on your PC.':'That PIN is not right.')})}).catch(function(){say('Your PC does not answer.')})};
+show(false);load();setInterval(load,2500);document.addEventListener('visibilitychange',load)</script></body></html>";
+    }
+
+    public partial class MainWindow
+    {
+        public Phone Remote;
+        Phone MakeRemote()
+        {
+            Func<Func<object>, object> ui = f => { object r = null; Dispatcher.Invoke((Action)(() => r = f()), TimeSpan.FromSeconds(3)); return r; };
+            Phone p = new Phone(() => (string)ui(() => RemoteList()) ?? "{}", id => { object r = ui(() => RemotePress(id)); return r is bool && (bool)r; }, () => (string[])ui(() => { Func<string, string, string> c = (h, d) => Theming.Hex(Theming.Col(h, Theming.Col(d, System.Windows.Media.Colors.Black))); ThemeData t = S.Theme; return new[] { c(t.Bg, "#202020"), c(t.Panel, "#2A2A2A"), c(t.Text, "#F2F2F2"), c(t.Muted, "#A0A0A0"), c(t.Accent, "#4CC2FF"), Theming.Lum(Theming.Col(t.Accent, System.Windows.Media.Colors.White)) > 0.55 ? "#000000" : "#FFFFFF", c(t.Button, "#484848"), c(t.Border, "#5A5A5A") }; }) ?? new[] { "#202020", "#2A2A2A", "#F2F2F2", "#A0A0A0", "#4CC2FF", "#000000", "#484848", "#5A5A5A" });
+            p.Changed += () => Dispatcher.BeginInvoke((Action)(() => { if (phoneShow != null) phoneShow(); })); return p;
+        }
+        /// The only things a phone can do: play and stop sounds, music buttons and app mutes.
+        bool RemotePress(string id)
+        {
+            if (id == "stopclips" || id == "random" || id == "music:play" || id == "music:next" || id == "music:prev") { Hot.Do(id); return true; } if (id.StartsWith("clip:") && S.Clips.Any(c => "clip:" + c.Id == id)) { BoardTab().Toggle(id.Substring(5)); return true; } if (id.StartsWith("mute:") && Mix.Apps.Any(a => "mute:" + a.Key == id)) { MixPage.Flip(this, id.Substring(5), "mute"); MixRedraw(); return true; } return false;
+        }
+        string RemoteList()
+        {
+            Func<string, string, bool, object> b = (n, i, on) => new Dictionary<string, object> { { "n", n }, { "i", i }, { "on", on } }; List<object> g = new List<object>(); foreach (string f in new[] { "" }.Concat(S.Folders)) { string x = f; g.Add(new Dictionary<string, object> { { "n", x == "" ? "Sounds" : x }, { "b", S.Clips.Where(c => c.Folder == x).Select(c => b(c.Name, "clip:" + c.Id, Board.Playing(c.Id))).ToList() } }); }
+            Mix.Refresh(); g.Add(new Dictionary<string, object> { { "n", "Music" }, { "b", new[] { b("Previous", "music:prev", false), b("Play or pause", "music:play", false), b("Next", "music:next", false) } } }); g.Add(new Dictionary<string, object> { { "n", "Mute an app" }, { "b", Mix.Apps.Select(a => b(a.Name, "mute:" + a.Key, a.Mute)).ToList() } }); return new JavaScriptSerializer { MaxJsonLength = 5000000 }.Serialize(new Dictionary<string, object> { { "groups", g }, { "bar", new[] { b("Stop sounds", "stopclips", false), b("Random", "random", false) } } });
+        }
+        Action phoneShow;
+        public void PhonePage(StackPanel p)
+        {
+            if (Remote == null) Remote = MakeRemote(); TextBlock at = Ui.Text("", "Text", 20, true), pin = Ui.Text("", "Text", 26, true), st = Ui.Wrap(""); at.Named("Address for your phone"); pin.Named("PIN"); StackPanel on = Ui.V(Ui.Wrap("1. Open this address in your phone's browser"), at.Margin(0, 3, 0, 12), Ui.Wrap("2. Type this PIN"), pin.Margin(0, 3, 0, 10)); Button go = Ui.Btn("", () => { if (Remote.On) Remote.Dispose(); else try { Remote.Start(Env.TestConfig); } catch (SocketException ex) { Say("The remote could not start: " + ex.Message, true); } phoneShow(); }, "Primary"); go.HorizontalAlignment = HorizontalAlignment.Left;
+            phoneShow = () => { bool o = Remote.On; string ip = !o ? null : Env.TestConfig ? "127.0.0.1" : Phone.Address(); go.Content = o ? "Turn off the phone remote" : "Turn on the phone remote"; on.Visibility = o && ip != null ? Visibility.Visible : Visibility.Collapsed; at.Text = "http://" + ip + ":" + Remote.Port; pin.Text = o ? Remote.Pin : ""; bool warn = o && (Remote.Locked || ip == null); st.Text = !o ? "Off. It also turns off when you close APO Studio." : ip == null ? "This PC is not connected to a home network right now." : Remote.Locked ? "Too many wrong PINs, so new phones are blocked. Turn it off and on again for a new PIN." : Remote.Phones == 0 ? "Waiting for your phone. Both must be on the same Wi-Fi." : Remote.Phones + (Remote.Phones == 1 ? " phone has" : " phones have") + " connected."; st.Res(TextBlock.ForegroundProperty, warn ? "Warn" : "Muted"); }; phoneShow();
+            p.Children.Add(Ui.Card("Phone remote", "Play your sounds, control music and mute apps from your phone. Nothing to install on it.", Ui.V(on, go, st.Margin(0, 10, 0, 0), Ui.Wrap("The first time, Windows Firewall asks for permission. Allow private networks only. Use this at home, not on public Wi-Fi: the connection is not encrypted.").Margin(0, 6, 0, 0))));
+        }
+    }
+}

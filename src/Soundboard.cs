@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace ApoStudio
 {
-    public class Clip { public string Id = "", Name = "", File = ""; public double Volume = 100; public bool Loop; }
+    public class Clip { public string Id = "", Name = "", File = ""; public double Volume = 100, Start, End, FadeIn, FadeOut; public bool Loop; public string Folder = ""; /* seconds; End 0 = to the end */ public bool Trimmed() { return Start > 0 || End > 0 || FadeIn > 0 || FadeOut > 0; } }
 
     /// Decoded 16-bit sound.
     public class Pcm { public byte[] Data; public int Rate, Ch; public float Even = 1; public double Seconds { get { return Data.Length / (double)(Rate * Ch * 2); } } }
@@ -64,16 +64,23 @@ namespace ApoStudio
         public static bool Playing(string id) { lock (now) return now.ContainsKey(id); } public static bool Any { get { lock (now) return now.Count > 0; } }
         public static void Stop(string id = null) { lock (now) foreach (string k in now.Keys.ToList()) if (id == null || k == id) { now[k].Stop = true; now.Remove(k); } Ping(); }
         public static Pcm Load(string f) { Pcm p; lock (cache) if (cache.TryGetValue(f, out p)) return p; p = Decoder.Read(f); if (p.Seconds <= 60) lock (cache) { if (cache.Values.Sum(x => (long)x.Data.Length) > 80000000) cache.Clear(); cache[f] = p; } return p; }
+        static readonly Dictionary<string, Pcm> cuts = new Dictionary<string, Pcm>();
+        /// The part of a clip that should play. The last few cuts are kept, so a key press starts at once.
+        public static Pcm Part(string file, Clip c)
+        {
+            Pcm p = Load(file); if (!c.Trimmed()) return p; string k = file + "|" + c.Start + "|" + c.End + "|" + c.FadeIn + "|" + c.FadeOut; Pcm r; lock (cuts) if (cuts.TryGetValue(k, out r)) return r; r = Wav.Cut(p, c.Start, c.End, c.FadeIn, c.FadeOut); if (r.Seconds <= 60) lock (cuts) { if (cuts.Count > 40 || cuts.Values.Sum(x => (long)x.Data.Length) > 60000000) cuts.Clear(); cuts[k] = r; } return r;
+        }
         public static void Forget(string f) { lock (cache) cache.Remove(f); }
         /// Volumes are read while playing, so sliders work on a clip that is already running.
-        public static Task Start(string id, string file, bool even, bool loop, params KeyValuePair<string, Func<double>>[] to)
+        public static Task Start(string id, string file, bool even, bool loop, params KeyValuePair<string, Func<double>>[] to) { return Start(id, () => Load(file), even, loop, to); }
+        public static Task Start(string id, Func<Pcm> load, bool even, bool loop, params KeyValuePair<string, Func<double>>[] to)
         {
             Stop(id); Play p = new Play { Left = to.Length }; lock (now) now[id] = p; Ping();
             return Task.Run(() =>
             {
                 try
                 {
-                    Pcm d = Load(file); float e = even ? d.Even : 1; List<Thread> all = new List<Thread>(); foreach (KeyValuePair<string, Func<double>> t in to) { KeyValuePair<string, Func<double>> x = t; Thread th = new Thread(() => { try { MicTest.Out(x.Key, d, () => x.Value() * e, () => p.Stop, loop); } catch (Exception ex) { if (!p.Stop) Fail(ex.Message); } }); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); all.Add(th); }
+                    Pcm d = load(); float e = even ? d.Even : 1; List<Thread> all = new List<Thread>(); foreach (KeyValuePair<string, Func<double>> t in to) { KeyValuePair<string, Func<double>> x = t; Thread th = new Thread(() => { try { MicTest.Out(x.Key, d, () => x.Value() * e, () => p.Stop, loop); } catch (Exception ex) { if (!p.Stop) Fail(ex.Message); } }); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); all.Add(th); }
                     foreach (Thread th in all) th.Join();
                 }
                 catch (Exception ex) { Fail(ex.Message); }
@@ -98,14 +105,14 @@ namespace ApoStudio
         }
     }
 
-    public class BoardPage : ScrollViewer
+    public partial class BoardPage : ScrollViewer
     {
         readonly MainWindow w; readonly StackPanel body = new StackPanel(); TextBlock status; Button finder; Dictionary<string, Button> pads = new Dictionary<string, Button>(); string found = ""; bool busy;
         static string Dir { get { return Path.Combine(Env.DataDir, "Sounds"); } } const string Types = "*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus;*.mp4";
         public static bool IsSound(string f) { return Types.Contains("*" + Path.GetExtension(f).ToLowerInvariant() + ";") || f.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase); }
         public BoardPage(MainWindow w)
         {
-            this.w = w; VerticalScrollBarVisibility = ScrollBarVisibility.Auto; Focusable = false; body.Margin = new Thickness(8, 0, 8, 8); body.MaxWidth = 1100; Content = body; listen.Interval = TimeSpan.FromSeconds(1.5); listen.Tick += delegate { Ask(); };
+            this.w = w; VerticalScrollBarVisibility = ScrollBarVisibility.Auto; Focusable = false; body.Margin = new Thickness(8, 0, 8, 8); body.MaxWidth = 1100; Content = body; listen.Interval = TimeSpan.FromSeconds(1.5); listen.Tick += delegate { Ask(); }; StartMore();
             Board.Changed += () => Dispatcher.BeginInvoke((Action)Lights); Board.Failed += s => Dispatcher.BeginInvoke((Action)(() => { w.Say(s, true); if (status != null) { status.Text = s; status.Res(TextBlock.ForegroundProperty, "Warn"); } }));
         }
         /// Where friends hear things from, or "" when that is not set up.
@@ -125,19 +132,22 @@ namespace ApoStudio
         {
             song = Ui.Text("", "Text", 15, true); song.TextTrimming = TextTrimming.CharacterEllipsis; songBy = Ui.Text("", "Muted"); songPlay = Ui.Icon("\uE768", "Play", () => MusicPress("play"), 15); songMic = Ui.Btn("", () => MusicMic(m => { if (SendId != "") w.Say(m); }));
             DockPanel d = new DockPanel(); StackPanel b = Ui.H(Ui.Icon("\uE892", "Previous song", () => MusicPress("prev"), 15), songPlay, Ui.Icon("\uE893", "Next song", () => MusicPress("next"), 15)); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); d.Children.Add(Ui.V(song, songBy.Margin(0, 2, 0, 0))); AppMix mx; double vol = w.S.Apps.TryGetValue(MusicKey, out mx) ? mx.MicVol : 70; musicVol = new SliderRow("Music for friends", "%", 0, 100, vol, 70, 1, v => { MixPage.Of(w, MusicKey).MicVol = v; w.MixChanged(); }, 170); MusicShow();
-            return Ui.Card("Music player", "Controls Spotify, or any other player that is running, and can play it into your mic.", Ui.V(d, Ui.W(songMic.Margin(0, 0, 8, 0), Ui.Btn("Open Spotify", () => MainWindow.Shell("spotify:")).Margin(0, 0, 8, 0), Ui.Btn("Music EQ and volume", () => w.Go(4))).Margin(0, 12, 0, 6), musicVol));
+            return Ui.Card("Music player", "Controls Spotify, or any other player that is running, and can play it into your mic.", Ui.V(d, Ui.W(songMic.Margin(0, 0, 8, 0), Ui.Btn("Open Spotify", () => MainWindow.Shell("spotify:")).Margin(0, 0, 8, 0), Ui.Btn("Music EQ and volume", () => w.Go(4))).Margin(0, 12, 0, 6), musicVol, DuckPart()));
         }
         /// One button: starts Voicemeeter, turns the right route on, picks the matching mic and checks it.
-        async void Connect(Button b)
+        async void Connect(Button b) { b.IsEnabled = false; await ConnectNow(); }
+        public string Told { get { return status == null ? "" : status.Text; } } public AudioDevice FriendsMic { get { return Mic; } } public void Hear(string id, Pcm p) { OnlyMe(id, () => p); }
+        /// True when sounds reach the mic and a real voice goes along.
+        public async Task<bool> ConnectNow()
         {
-            if (busy) return; busy = true; b.IsEnabled = false; status.Text = "Setting up… Voicemeeter may open."; status.Res(TextBlock.ForegroundProperty, "Muted"); string mic = Mic == null ? "" : Mic.Connection, send = Send == null ? "" : Send.Connection, bad = null; Vm.Plan p = null; AudioDevice hit = null, m = null, o = null;
+            if (status == null) Build(); if (busy) return false; busy = true; status.Text = "Setting up… Voicemeeter may open."; status.Res(TextBlock.ForegroundProperty, "Muted"); string mic = Mic == null ? "" : Mic.Connection, send = Send == null ? "" : Send.Connection, bad = null; Vm.Plan p = null; AudioDevice hit = null, m = null, o = null;
             try
             {
                 p = await Task.Run(() => Vm.Connect(mic, send)); w.ReloadDevices(); m = w.Devices.FirstOrDefault(d => d.Input && Vm.Same(d.Connection, p.Mic)); o = Outs.FirstOrDefault(d => d.Connection.Equals(p.Send, StringComparison.OrdinalIgnoreCase)); if (m == null || o == null) throw new Exception("Windows does not show “" + (m == null ? p.Mic : p.Send) + "”. Restart Windows, or reinstall Voicemeeter.");
                 w.S.BoardMic = m.Guid; w.S.BoardSend = o.Guid; w.SaveSettings(); if (!Env.TestConfig) { if (!m.Default) Audio.SetDefault(m); hit = await Task.Run(() => Board.Find(m, new[] { o })); w.ReloadDevices(); } else hit = o;
             }
             catch (Exception ex) { bad = ex.Message; }
-            busy = false; w.MixChanged(); if (bad != null) found = ""; else found = (hit != null ? "Working. Choose “" + m.Connection + "” as the input device in Discord." : "Connected, but the test beep did not come back. Check that “" + p.Send + "” is not turned down in Voicemeeter.") + (p.Voice ? "" : " Also choose your microphone under Hardware Input 1 in Voicemeeter, or friends hear only the sounds."); foundOk = hit != null && p != null && p.Voice; Build(); if (bad != null) { status.Text = bad; status.Res(TextBlock.ForegroundProperty, "Warn"); }
+            busy = false; w.MixChanged(); if (bad != null) found = ""; else found = (hit != null ? "Working. Choose “" + m.Connection + "” as the input device in Discord." : "Connected, but the test beep did not come back. Check that “" + p.Send + "” is not turned down in Voicemeeter.") + (p.Voice ? "" : " Also choose your microphone under Hardware Input 1 in Voicemeeter, or friends hear only the sounds."); foundOk = hit != null && p != null && p.Voice; Build(); if (bad != null) { status.Text = bad; status.Res(TextBlock.ForegroundProperty, "Warn"); } return bad == null && foundOk;
         }
         bool foundOk = true;
         List<AudioDevice> Outs { get { return w.Devices.Where(d => !d.Input).ToList(); } }
@@ -146,14 +156,12 @@ namespace ApoStudio
         AudioDevice Me { get { return Outs.FirstOrDefault(d => d.Guid == w.S.BoardHear) ?? Outs.FirstOrDefault(d => d.Default); } }
         public void PlayClip(string id)
         {
-            Clip c = w.S.Clips.FirstOrDefault(x => x.Id == id); if (c == null) return; Settings s = w.S; w.FreshDevices(); AudioDevice send = Send, me = Me; List<KeyValuePair<string, Func<double>>> to = new List<KeyValuePair<string, Func<double>>>();
-            if (send != null) to.Add(new KeyValuePair<string, Func<double>>(send.Id, () => s.BoardVol / 100 * c.Volume / 100)); if (s.BoardHearOn && me != null && (send == null || me.Id != send.Id)) to.Add(new KeyValuePair<string, Func<double>>(me.Id, () => s.BoardHearVol / 100 * c.Volume / 100));
-            if (to.Count == 0) { w.Say("Choose where the soundboard plays first.", true); return; } Board.Start(c.Id, Path.Combine(Dir, c.File), s.BoardEven, c.Loop, to.ToArray());
+            Clip c = w.S.Clips.FirstOrDefault(x => x.Id == id); if (c == null) return; KeyValuePair<string, Func<double>>[] to = Targets(() => c.Volume / 100); string f = Path.Combine(Dir, c.File); if (to.Length > 0) Board.Start(c.Id, () => Board.Part(f, c), w.S.BoardEven, c.Loop, to);
         }
         /// From a key: a repeating sound stops on the second press, any other starts over.
         public void Press(string id) { Clip c = w.S.Clips.FirstOrDefault(x => x.Id == id); if (c != null && c.Loop && Board.Playing(id)) Board.Stop(id); else PlayClip(id); }
         string before = "";
-        public void PlayRandom() { List<Clip> c = w.S.Clips.Count > 1 ? w.S.Clips.Where(x => x.Id != before).ToList() : w.S.Clips; if (c.Count == 0) { w.Say("Add some sounds first.", true); return; } before = c[rnd.Next(c.Count)].Id; PlayClip(before); }
+        public void PlayRandom() { List<Clip> c = w.S.Clips.Where(Shown).ToList(); if (c.Count == 0) c = w.S.Clips.ToList(); if (c.Count > 1) c.RemoveAll(x => x.Id == before); if (c.Count == 0) { w.Say("Add some sounds first.", true); return; } before = c[rnd.Next(c.Count)].Id; PlayClip(before); }
         readonly Random rnd = new Random(); string filter = "";
         /// Lets another page start a sound and pick files.
         public void Toggle(string id) { if (Board.Playing(id)) Board.Stop(id); else PlayClip(id); }
@@ -163,7 +171,7 @@ namespace ApoStudio
         {
             int n = 0; string err = ""; w.Say("Adding sounds…"); foreach (string x in files.ToList())
             {
-                string f = x; Clip c = new Clip { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Name = Path.GetFileNameWithoutExtension(f) }; c.File = c.Id + Path.GetExtension(f).ToLowerInvariant();
+                string f = x; Clip c = new Clip { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Name = Path.GetFileNameWithoutExtension(f), Folder = w.S.Folder }; c.File = c.Id + Path.GetExtension(f).ToLowerInvariant();
                 try { bool cut = await Task.Run(() => { Pcm p = Decoder.Read(f); Directory.CreateDirectory(Dir); File.Copy(f, Path.Combine(Dir, c.File)); File.SetAttributes(Path.Combine(Dir, c.File), FileAttributes.Normal); return p.Seconds >= Decoder.MaxSeconds; }); w.S.Clips.Add(c); n++; if (cut) err = c.Name + " is longer than " + Decoder.MaxSeconds / 60 + " minutes, so only that much will play."; }
                 catch (Exception ex) { err = ex.Message; } // one bad file must not stop the others
             }
@@ -182,25 +190,25 @@ namespace ApoStudio
             Button more = null; more = Ui.Btn("…", () =>
             {
                 ContextMenu m = new ContextMenu(); MenuItem vol = Ui.Item("Volume", null); foreach (int v in new[] { 25, 50, 75, 100, 150, 200 }) { int x = v; MenuItem i = Ui.Item(x + "%", () => { c.Volume = x; w.SaveSettings(); }); i.IsChecked = Math.Abs(c.Volume - x) < 1; vol.Items.Add(i); }
-                m.Items.Add(vol); MenuItem lp = Ui.Item("Repeat until stopped", () => { c.Loop = !c.Loop; w.SaveSettings(); }); lp.IsChecked = c.Loop; m.Items.Add(lp); m.Items.Add(Ui.Item("Rename", () => { TextBox t = Ui.Box(c.Name, s => { if (s.Trim() != "") c.Name = s.Trim(); w.SaveSettings(); }); t.Named("New name"); bool closed = false; Action close = () => { if (!closed) { closed = true; Dispatcher.BeginInvoke((Action)Build); } }; t.LostKeyboardFocus += delegate { close(); }; t.PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Escape) close(); }; StackPanel box = (StackPanel)play.Parent; box.Children.Remove(play); t.Height = 58; box.Children.Insert(0, t); t.Focus(); t.SelectAll(); })); MenuItem clear = Ui.Item("Clear key", () => { w.Hot.Set(id, null); Build(); }); clear.IsEnabled = w.S.Hot.ContainsKey(id); m.Items.Add(clear);
-                int at = w.S.Clips.IndexOf(c); MenuItem up = Ui.Item("Move left", () => Shift(c, -1)), dn = Ui.Item("Move right", () => Shift(c, 1)); up.IsEnabled = at > 0; dn.IsEnabled = at < w.S.Clips.Count - 1; m.Items.Add(up); m.Items.Add(dn); m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Remove", () => Remove(c))); Ui.Popup(more, m);
+                m.Items.Add(vol); MenuItem lp = Ui.Item("Repeat until stopped", () => { c.Loop = !c.Loop; w.SaveSettings(); }); lp.IsChecked = c.Loop; m.Items.Add(lp); MenuItem tr = Ui.Item("Trim and fade", () => Trim(c)); tr.IsChecked = c.Trimmed(); m.Items.Add(tr); m.Items.Add(FolderMenu(c)); m.Items.Add(Ui.Item("Rename", () => { TextBox t = Ui.Box(c.Name, s => { if (s.Trim() != "") c.Name = s.Trim(); w.SaveSettings(); }); t.Named("New name"); bool closed = false; Action close = () => { if (!closed) { closed = true; Dispatcher.BeginInvoke((Action)Build); } }; t.LostKeyboardFocus += delegate { close(); }; t.PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Escape) close(); }; StackPanel box = (StackPanel)play.Parent; box.Children.Remove(play); t.Height = 58; box.Children.Insert(0, t); t.Focus(); t.SelectAll(); })); MenuItem clear = Ui.Item("Clear key", () => { w.Hot.Set(id, null); Build(); }); clear.IsEnabled = w.S.Hot.ContainsKey(id); m.Items.Add(clear);
+                List<Clip> row = w.S.Clips.Where(Shown).ToList(); int at = row.IndexOf(c); MenuItem up = Ui.Item("Move left", () => Shift(c, -1)), dn = Ui.Item("Move right", () => Shift(c, 1)); up.IsEnabled = at > 0; dn.IsEnabled = at >= 0 && at < row.Count - 1; m.Items.Add(up); m.Items.Add(dn); m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Remove", () => Remove(c))); Ui.Popup(more, m);
             }).Named("Options for " + c.Name);
             DockPanel d = new DockPanel(); DockPanel.SetDock(more, Dock.Right); more.Margin(4, 0, 0, 0); d.Children.Add(more); d.Children.Add(key); StackPanel s2 = Ui.V(play, d.Margin(0, 4, 0, 0)); s2.Width = 164; return s2.Margin(0, 0, 10, 12);
         }
-        void Shift(Clip c, int by) { int i = w.S.Clips.IndexOf(c); w.S.Clips.RemoveAt(i); w.S.Clips.Insert(i + by, c); w.SaveSettings(); Build(); }
+        void Shift(Clip c, int by) { List<Clip> row = w.S.Clips.Where(Shown).ToList(); int k = row.IndexOf(c) + by; if (k < 0 || k >= row.Count) return; Clip o = row[k]; w.S.Clips.Remove(c); w.S.Clips.Insert(w.S.Clips.IndexOf(o) + (by > 0 ? 1 : 0), c); w.SaveSettings(); Build(); }
         public void Build()
         {
             w.ReloadDevices(); body.Children.Clear(); pads.Clear(); Settings s = w.S; WrapPanel all = new WrapPanel(); Dictionary<Clip, FrameworkElement> cells = new Dictionary<Clip, FrameworkElement>(); foreach (Clip c in s.Clips) all.Children.Add(cells[c] = Pad(c));
-            Action sift = () => { string[] q = Search.Split(filter); foreach (KeyValuePair<Clip, FrameworkElement> x in cells) x.Value.Visibility = q.All(x.Key.Name.ToLowerInvariant().Contains) ? Visibility.Visible : Visibility.Collapsed; }; if (s.Clips.Count == 0) filter = ""; FrameworkElement look = Ui.Finder("Search your sounds", filter, v => { filter = v; sift(); }, null); look.Width = 210; sift(); Button stopKey = null; stopKey = Ui.Btn(s.Hot.ContainsKey("stopclips") ? "Stop key: " + w.Hot.Label("stopclips") : "Set a stop key", () => w.Hot.Pick(stopKey, "stopclips", Build));
+            Action sift = () => { string[] q = Search.Split(filter); foreach (KeyValuePair<Clip, FrameworkElement> x in cells) x.Value.Visibility = (q.Length > 0 ? q.All(x.Key.Name.ToLowerInvariant().Contains) : Shown(x.Key)) ? Visibility.Visible : Visibility.Collapsed; }; if (s.Clips.Count == 0) filter = ""; FrameworkElement look = Ui.Finder("Search your sounds", filter, v => { filter = v; sift(); }, null); look.Width = 210; sift(); Button stopKey = null; stopKey = Ui.Btn(s.Hot.ContainsKey("stopclips") ? "Stop key: " + w.Hot.Label("stopclips") : "Set a stop key", () => w.Hot.Pick(stopKey, "stopclips", Build));
             WrapPanel top = Ui.W(Ui.Btn("Add sounds…", Browse, "Primary").Margin(0, 0, 8, 0), Ui.Btn("Stop all", () => Board.Stop()).Margin(0, 0, 8, 0), Ui.Btn("Random", PlayRandom).Tip("Play a random sound").Margin(0, 0, 8, 0), stopKey.Margin(0, 0, 8, 0)); if (s.Clips.Count > 0) top.Children.Add(look);
-            body.Children.Add(Ui.Card("Soundboard", s.Clips.Count == 0 ? "Add sounds with the button, or drop sound files here. Then give each one a key." : "Click to play, click again to stop. Keys work in games and other apps while APO Studio is running.", Ui.V(top.Margin(0, 0, 0, 14), all)));
+            body.Children.Add(Ui.Card("Soundboard", s.Clips.Count == 0 ? "Add sounds with the button, or drop sound files here. Then give each one a key." : "Click to play, click again to stop. Keys work in games and other apps while APO Studio is running.", Ui.V(top.Margin(0, 0, 0, 12), s.Clips.Count == 0 && s.Folders.Count == 0 ? new Border() : FolderRow().Margin(0, 0, 0, 8), all)));
             KeyMap keys = new KeyMap(w); keys.Rebuild = Build; double at = VerticalOffset; body.Children.Add(Ui.Card("Keyboard", "Click any key to choose what it does: play a sound, mute an app, change a preset and more. F keys, the number pad and combinations always work.", keys)); if (at > 0) Dispatcher.BeginInvoke((Action)(() => ScrollToVerticalOffset(at)), System.Windows.Threading.DispatcherPriority.Loaded);
             List<AudioDevice> outs = Outs, mics = w.Devices.Where(d => d.Input).ToList(); List<object> to = new List<object> { "Nowhere (only me)" }; to.AddRange(outs); AudioDevice send = Send, mic = Mic, me = Me; status = Ui.Wrap("");
             ComboBox cm = Ui.Combo(mics, mic, o => { s.BoardMic = ((AudioDevice)o).Guid; found = ""; w.SaveSettings(); Tell(); }), cs = Ui.Combo(to, send == null ? to[0] : send, o => { s.BoardSend = o is AudioDevice ? ((AudioDevice)o).Guid : ""; found = ""; w.MixChanged(); Tell(); }), ch = Ui.Combo(outs, me, o => { s.BoardHear = ((AudioDevice)o).Guid; w.SaveSettings(); }); cm.Named("Mic your friends hear"); cs.Named("Send sounds to"); ch.Named("Play sounds to me through");
             Button find = null; finder = find = Ui.Btn("Find it for me", () => FindSend(find)); find.ToolTip = "Plays a short quiet beep into each virtual device and checks which one reaches your mic. People in a call may hear it."; find.IsEnabled = !busy;
             Func<string, FrameworkElement, FrameworkElement> row = (t, e) => { DockPanel d = new DockPanel(); TextBlock l = Ui.Text(t); l.Width = 170; DockPanel.SetDock(l, Dock.Left); d.Children.Add(l); d.Children.Add(e); return d.Margin(0, 4, 0, 4); }; DockPanel sd = new DockPanel(); DockPanel.SetDock(find, Dock.Right); find.Margin(8, 0, 0, 0); sd.Children.Add(find); sd.Children.Add(cs);
             Button go = null; go = Ui.Btn("Play through my mic", () => Connect(go), "Primary"); go.IsEnabled = !busy && Vm.Installed; go.Padding = new Thickness(18, 8, 18, 8); WrapPanel set = Ui.W(go); if (!Vm.Installed) set.Children.Add(Ui.Btn("Get Voicemeeter (free)", () => MainWindow.Shell("https://vb-audio.com/Voicemeeter/")).Margin(8, 0, 0, 0));
-            body.Children.Insert(1, MusicCard()); body.Children.Insert(1, Ui.Card("Let friends hear it", "One click starts Voicemeeter, connects the soundboard and music to your mic, and makes the right output your Windows mic. It checks itself with one short, quiet beep.", Ui.V(set, status.Margin(0, 10, 0, 0), Ui.Wrap("Discord tip: noise suppression can cut sounds out. Turn it off in Discord's Voice settings if clips sound broken.").Margin(0, 6, 0, 0))));
+            body.Children.Insert(1, ClipCard()); body.Children.Insert(1, RecordCard()); body.Children.Insert(1, SpeechCard()); body.Children.Insert(1, MusicCard()); body.Children.Insert(1, Ui.Card("Let friends hear it", "One click starts Voicemeeter, connects the soundboard and music to your mic, and makes the right output your Windows mic. It checks itself with one short, quiet beep.", Ui.V(set, status.Margin(0, 10, 0, 0), Ui.Wrap("Discord tip: noise suppression can cut sounds out. Turn it off in Discord's Voice settings if clips sound broken.").Margin(0, 6, 0, 0))));
             body.Children.Add(Ui.Card("Mic details", "Only needed if you want to choose the devices yourself.", Ui.V(row("Mic your friends hear", cm), row("Send sounds to", sd), new SliderRow("Volume for friends", "%", 0, 100, s.BoardVol, 70, 1, v => { s.BoardVol = v; w.SaveSettings(); }, 170), new Border())));
             body.Children.Add(Ui.Card("What I hear", null, Ui.V(Ui.Check("Play sounds to me too", s.BoardHearOn, v => { s.BoardHearOn = v; w.SaveSettings(); }).Margin(0, 0, 0, 6), row("Through", ch), new SliderRow("My volume", "%", 0, 100, s.BoardHearVol, 40, 1, v => { s.BoardHearVol = v; w.SaveSettings(); }, 170), Ui.Check("Make all sounds equally loud", s.BoardEven, v => { s.BoardEven = v; w.SaveSettings(); }).Margin(0, 8, 0, 0)))); Tell(); Lights();
         }

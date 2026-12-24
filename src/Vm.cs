@@ -48,6 +48,8 @@ namespace ApoStudio
             bool fresh = !logged; int k = Kind; if (k > 0) { if (fresh && !Pretend) Settle(); return k; } if (Pretend) return FakeKind = 2; int want = OnDisk; lock (gate) if (run(want) != 0) throw new Exception("Voicemeeter could not be started. Open it yourself, then press this again.");
             for (int i = 0; i < 60; i++) { Thread.Sleep(200); if ((k = Kind) > 0) { Thread.Sleep(1200); Settle(); return k; } } throw new Exception("Voicemeeter is taking too long to start. Try again when its window is open.");
         }
+        /// The noise gate setting of every hardware input that has a microphone.
+        public static List<string> Gates(int k) { return Enumerable.Range(0, Hard(k)).Where(i => Text("Strip[" + i + "].device.name") != "").Select(i => "Strip[" + i + "]." + (k == 1 ? "Audibility" : "Gate")).ToList(); }
         public static string Edition(int k) { return k == 1 ? "Voicemeeter" : k == 2 ? "Voicemeeter Banana" : k == 3 ? "Voicemeeter Potato" : "Voicemeeter"; }
 
         public class Plan { public int Strip, Bus; public string Send, Mic; public bool Voice; }

@@ -8,7 +8,7 @@ using System.Windows.Markup;
 
 [assembly: AssemblyTitle("APO Studio")]
 [assembly: AssemblyProduct("APO Studio")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace ApoStudio
 {
@@ -45,7 +45,7 @@ namespace ApoStudio
                     try { Directory.CreateDirectory(Env.DataDir); string log = Path.Combine(Env.DataDir, "errors.log"); if (File.Exists(log) && new FileInfo(log).Length > 1000000) File.Delete(log); File.AppendAllText(log, DateTime.Now + "\r\n" + e.Exception + "\r\n\r\n"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                     if (MainWindow.I != null && MainWindow.I.Ready) { e.Handled = true; MainWindow.I.Say("Something went wrong: " + e.Exception.Message, true); }
                 };
-                Settings s = Settings.Load(); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; app.SessionEnding += delegate { w.Leaving = true; };
+                bool fresh = !File.Exists(Path.Combine(Env.DataDir, "settings.json")); Settings s = Settings.Load(); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Loaded += delegate { w.Dispatcher.BeginInvoke((Action)(() => w.Welcome(fresh))); }; app.SessionEnding += delegate { w.Leaving = true; };
                 RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(show, (o, t) => w.Dispatcher.BeginInvoke((Action)w.Reveal), null, -1, false); if (!a.Contains("--tray")) w.Show(); int code = app.Run(); wait.Unregister(null); if (w.Again) { m.ReleaseMutex(); Open(a.Where(x => x != "--tray")); } return code;
             }
         }
