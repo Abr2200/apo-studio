@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 namespace ApoStudio
 {
     /// What the user chose for one app. Kept by program name.
-    public class AppMix { public bool Eq, Mic, Mute; public string Preset = "Normal", Out = ""; /* Out: guid of the speakers it should use, "" = where Windows sends it */ public double Bass, Mid, Clear, Treble, Vol, MicVol = 70; public AppMix Copy() { return (AppMix)MemberwiseClone(); } }
+    public class AppMix { public bool Eq, Mic, Mute; public string Preset = "Normal", Out = ""; /* Out: guid of the speakers it should use, "" = where Windows sends it */ public double Bass, Mid, Clear, Treble, Vol, MicVol = 150; public AppMix Copy() { return (AppMix)MemberwiseClone(); } }
 
     /// Simple sound sets that need no plugins: bass, mids, clear, treble and volume in dB.
     public static class Easy
@@ -20,9 +20,12 @@ namespace ApoStudio
         static void Add(string n, string what, double b, double m, double c, double t, double v) { sets[n] = new[] { b, m, c, t, v }; What[n] = what; }
         static Easy()
         {
-            Add("Normal", "No changes", 0, 0, 0, 0, 0); Add("Bass", "Deeper lows", 7, 0, 0, 0, 0); Add("Big bass", "As much bass as possible", 13, -2, 0, 1, 0); Add("Clear", "Voices and details stand out", -2, 0, 5, 3, 0); Add("Bass + Clear", "Deep lows and crisp highs", 6, -2, 4, 3, 0); Add("Loud", "Fuller and louder", 4, 1, 3, 3, 6);
-            Add("Gaming", "Hear footsteps better", -4, 1, 6, 3, 0); Add("Music", "Lively and balanced", 4, -1, 1.5, 3, 0); Add("Movies", "Big sound, clear speech", 5, 0, 3.5, 1, 0); Add("Voice chat", "Easier to understand people", -6, 2, 5, 0, 0); Add("Night", "Less boom for late hours", -8, 1, 2, -2, 0); Add("Soft", "Less sharp highs", 1, 0, -3, -5, 0); Names = sets.Keys.ToArray();
+            Add("Normal", "No changes", 0, 0, 0, 0, 0); Add("Bass", "Deeper lows", 12, 0, 0, 0, 0); Add("Big bass", "As much bass as possible", 22, -3, 0, 2, 0); Add("Clear", "Voices and details stand out", -4, 0, 9, 6, 0); Add("Bass + Clear", "Deep lows and crisp highs", 11, -3, 7, 6, 0); Add("Loud", "Fuller and much louder", 8, 2, 6, 6, 12);
+            Add("Gaming", "Hear footsteps better", -8, 2, 11, 6, 0); Add("Music", "Lively and balanced", 8, -2, 3, 6, 0); Add("Movies", "Big sound, clear speech", 9, 0, 6, 2, 0); Add("Voice chat", "Easier to understand people", -10, 4, 9, 0, 0); Add("Night", "Less boom for late hours", -13, 2, 4, -4, 0); Add("Soft", "Less sharp highs", 2, 0, -5, -9, 0); Names = sets.Keys.ToArray();
         }
+        /// How the presets sounded before 1.6.0. Settings that still use one move to the stronger version once.
+        static readonly Dictionary<string, double[]> old = new Dictionary<string, double[]> { { "Bass", new double[] { 7, 0, 0, 0, 0 } }, { "Big bass", new double[] { 13, -2, 0, 1, 0 } }, { "Clear", new double[] { -2, 0, 5, 3, 0 } }, { "Bass + Clear", new double[] { 6, -2, 4, 3, 0 } }, { "Loud", new double[] { 4, 1, 3, 3, 6 } }, { "Gaming", new double[] { -4, 1, 6, 3, 0 } }, { "Music", new double[] { 4, -1, 1.5, 3, 0 } }, { "Movies", new double[] { 5, 0, 3.5, 1, 0 } }, { "Voice chat", new double[] { -6, 2, 5, 0, 0 } }, { "Night", new double[] { -8, 1, 2, -2, 0 } }, { "Soft", new double[] { 1, 0, -3, -5, 0 } } };
+        public static double[] Newer(double b, double m, double c, double t, double v) { double[] now = { b, m, c, t, v }; string n = old.Where(x => x.Value.Zip(now, (p, q) => Math.Abs(p - q)).Max() < 0.01).Select(x => x.Key).FirstOrDefault(); return n == null ? now : sets[n]; }
         public static double[] Get(string n) { double[] v; return sets.TryGetValue(n ?? "", out v) ? v : sets["Normal"]; }
         public static bool Has(string n) { return sets.ContainsKey(n ?? ""); }
         /// Which set matches these sliders, or "Custom".
@@ -33,7 +36,7 @@ namespace ApoStudio
             List<string> f = new List<string>(); Func<double, string> n = v => Num.F(v, 3); if (a.Bass != 0) f.Add("ON LSC Fc 105 Hz Gain " + n(a.Bass) + " dB Q 0.7071"); if (a.Mid != 0) f.Add("ON PK Fc 1000 Hz Gain " + n(a.Mid) + " dB Q 0.6"); if (a.Clear != 0) f.Add("ON PK Fc 3500 Hz Gain " + n(a.Clear) + " dB Q 0.9"); if (a.Treble != 0) f.Add("ON HSC Fc 8000 Hz Gain " + n(a.Treble) + " dB Q 0.7071");
             return f.Select(x => Biquad.From(FilterSpec.TryParse(x), Tap.Rate)).ToList();
         }
-        public static double Boost(AppMix a) { double v = a.Preset == "Loud" ? 6 : a.Vol; return Math.Pow(10, v / 20); }
+        public static double Boost(AppMix a) { double v = a.Vol; return Math.Pow(10, v / 20); }
     }
 
     /// One program that is using sound right now.

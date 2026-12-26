@@ -66,7 +66,7 @@ namespace ApoStudio
         public static Border Card(string title, string sub, UIElement body)
         {
             StackPanel s = V(Text(title, "Text", 15, true)); if (sub != null) s.Children.Add(Wrap(sub).Margin(0, 3, 0, 0)); if (body != null) { ((FrameworkElement)body).Margin(0, 12, 0, 0); s.Children.Add(body); }
-            Border b = new Border(); b.Child = s; b.BorderThickness = new Thickness(1); b.Padding = new Thickness(16, 13, 16, 15); b.Margin = new Thickness(0, 0, 0, 10);
+            Border b = new Border(); b.Uid = title; b.Child = s; b.BorderThickness = new Thickness(1); b.Padding = new Thickness(16, 13, 16, 15); b.Margin = new Thickness(0, 0, 0, 10);
             return b.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line").Res(Border.CornerRadiusProperty, "Corner");
         }
         public static FormattedText Fmt(FrameworkElement e, string s, double size, Brush b) { return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, b, 1.0); }

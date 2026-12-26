@@ -71,17 +71,21 @@ namespace ApoStudio
         public string ClipText() { try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch (System.Runtime.InteropServices.ExternalException) { Say("The clipboard is busy. Try again.", true); return ""; } }
 
         // ---------- chrome ----------
+        /// The pages from left to right, unless they were rearranged.
+        static readonly int[] Order = { 0, 1, 4, 3, 2 };
         FrameworkElement MenuBar()
         {
-            DockPanel d = new DockPanel(); d.Margin(4, 0, 8, 0); StackPanel right = Ui.H(); string[] n = { "Equalizer", "Audio", "Settings", "Soundboard", "Mixer" };
-            foreach (int i in new[] { 0, 1, 4, 3, 2 }) { int k = i; Tgl t = new Tgl(); t.Content = n[i]; t.SetResourceReference(StyleProperty, "PageTab"); t.Toggled += delegate { Go(k); }; pageTabs[i] = t; right.Children.Add(t); } DockPanel.SetDock(right, Dock.Right); d.Children.Add(right);
-            Menu m = new Menu(); m.VerticalAlignment = VerticalAlignment.Center;
-            m.Items.Add(Ui.Sub("_File", Ui.Item("New", New, "Ctrl+N"), Ui.Item("Open…", OpenDialog, "Ctrl+O"), Ui.Item("Save", () => { Commit(); Save(Cur); }, "Ctrl+S"), Ui.Item("Save as…", () => SaveAs(Cur)), new Separator(), Ui.Item("Open config folder", () => Shell(Env.ConfigDir)), Ui.Item("Open backups folder", () => { Directory.CreateDirectory(Backup.Dir); Shell(Backup.Dir); }), new Separator(), Ui.Item("Exit", Exit)));
-            m.Items.Add(editMenu = Ui.Sub("_Edit", Ui.Item("Undo", () => { if (Cur != null) Cur.Undo(); }, "Ctrl+Z"), Ui.Item("Redo", () => { if (Cur != null) Cur.Redo(); }, "Ctrl+Y"), new Separator(), Ui.Item("Cut", CutRows, "Ctrl+X"), Ui.Item("Copy", CopyRows, "Ctrl+C"), Ui.Item("Paste", PasteRows, "Ctrl+V"), Ui.Item("Delete", DeleteRows, "Del"), Ui.Item("Select all", () => { if (Cur != null) lists[Cur].SelectAll(); }, "Ctrl+A"), new Separator(), Ui.Item("Paste AutoEq or REW filters", ImportFilters)));
-            m.Items.Add(Ui.Sub("_View", Ui.Item("Show or hide analysis panel", () => { S.ShowAnalysis = !S.ShowAnalysis; ShowAnalysis(); }), Ui.Item("Simple view on or off", () => SimpleView(!S.Simple)), new Separator(), Ui.Item("Equalizer", () => Go(0), "Ctrl+1"), Ui.Item("Audio", () => Go(1), "Ctrl+2"), Ui.Item("Settings", () => Go(2), "Ctrl+3"), Ui.Item("Soundboard", () => Go(3), "Ctrl+4"), Ui.Item("Mixer", () => Go(4), "Ctrl+5"), new Separator(), Ui.Item("Search settings and sounds", () => { Go(2); SettingsP.FocusSearch(); }, "Ctrl+F")));
-            m.Items.Add(Ui.Sub("_Settings", Ui.Item("Get plugins…", () => { Go(2); SettingsP.Show("Plugins"); }), Ui.Item("Colors and background…", () => { Go(2); SettingsP.Show("Appearance"); }), new Separator(), Ui.Item("Choose which devices use the equalizer…", DeviceSelector), Ui.Item("Open the original editor", OriginalEditor)));
-            m.Items.Add(Ui.Sub("_Help", Ui.Item("First-start guide", Guide), Ui.Item("What's new", () => WhatsNew())));
-            d.Children.Add(m); return d;
+            DockPanel d = new DockPanel(); d.Margin(6, 4, 8, 4); StackPanel left = topTabs = Ui.H(); string[] n = pageNames, icon = { "\uE9E9", "\uE767", "\uE713", "\uE8D6", "\uE74C" }; List<UIElement> icons = new List<UIElement>();
+            foreach (int i in Order) { int k = i; Tgl t = new Tgl(); TextBlock g = Ui.Glyph(icon[i], 14); g.Margin = new Thickness(0, 0, 7, 0); icons.Add(g); t.Content = Ui.H(g, Ui.Text(n[i])); t.Named(n[i]); t.Uid = n[i]; t.SetResourceReference(StyleProperty, "PageTab"); t.Toggled += delegate { Go(k); }; pageTabs[i] = t; left.Children.Add(t); }
+            TopOrder(); DockPanel.SetDock(left, Dock.Left); d.Children.Add(left); d.SizeChanged += delegate { foreach (UIElement g in icons) g.Visibility = d.ActualWidth < 860 ? Visibility.Collapsed : Visibility.Visible; };
+            // one menu instead of a second row of words next to the pages
+            Menu m = new Menu(); m.VerticalAlignment = VerticalAlignment.Center; TextBlock bars = Ui.Glyph("\uE700", 14); bars.Margin = new Thickness(0, 0, 7, 0); MenuItem top = new MenuItem { Header = Ui.H(bars, new AccessText { Text = "_Menu", VerticalAlignment = VerticalAlignment.Center }) }; top.Named("Menu"); m.Items.Add(top);
+            top.Items.Add(Ui.Sub("_File", Ui.Item("New", New, "Ctrl+N"), Ui.Item("Open…", OpenDialog, "Ctrl+O"), Ui.Item("Save", () => { Commit(); Save(Cur); }, "Ctrl+S"), Ui.Item("Save as…", () => SaveAs(Cur)), new Separator(), Ui.Item("Open config folder", () => Shell(Env.ConfigDir)), Ui.Item("Open backups folder", () => { Directory.CreateDirectory(Backup.Dir); Shell(Backup.Dir); })));
+            top.Items.Add(editMenu = Ui.Sub("_Edit", Ui.Item("Undo", () => { if (Cur != null) Cur.Undo(); }, "Ctrl+Z"), Ui.Item("Redo", () => { if (Cur != null) Cur.Redo(); }, "Ctrl+Y"), new Separator(), Ui.Item("Cut", CutRows, "Ctrl+X"), Ui.Item("Copy", CopyRows, "Ctrl+C"), Ui.Item("Paste", PasteRows, "Ctrl+V"), Ui.Item("Delete", DeleteRows, "Del"), Ui.Item("Select all", () => { if (Cur != null) lists[Cur].SelectAll(); }, "Ctrl+A"), new Separator(), Ui.Item("Paste AutoEq or REW filters", ImportFilters)));
+            top.Items.Add(Ui.Sub("_View", Ui.Item("Show or hide analysis panel", () => { S.ShowAnalysis = !S.ShowAnalysis; ShowAnalysis(); }), Ui.Item("Simple view on or off", () => SimpleView(!S.Simple)), new Separator(), Ui.Item("Search settings and sounds", () => { Go(2); SettingsP.FocusSearch(); }, "Ctrl+F")));
+            top.Items.Add(Ui.Sub("_Tools", Ui.Item("Get plugins…", () => { Go(2); SettingsP.Show("Plugins"); }), Ui.Item("Colors and background…", () => { Go(2); SettingsP.Show("Appearance"); }), new Separator(), Ui.Item("Choose which devices use the equalizer…", DeviceSelector), Ui.Item("Open the original editor", OriginalEditor)));
+            top.Items.Add(Ui.Sub("_Help", Ui.Item("First-start guide", Guide), Ui.Item("What's new", () => WhatsNew()))); top.Items.Add(new Separator()); top.Items.Add(Ui.Item("Arrange this page…", ArrangeSheet)); top.Items.Add(Ui.Item("Exit", Exit));
+            DockPanel.SetDock(m, Dock.Right); d.Children.Add(m); toast.TextTrimming = TextTrimming.CharacterEllipsis; toast.TextAlignment = TextAlignment.Right; toast.Margin(16, 0, 12, 0); System.Windows.Automation.AutomationProperties.SetLiveSetting(toast, System.Windows.Automation.AutomationLiveSetting.Polite); d.Children.Add(toast); return d;
         }
         FrameworkElement ToolBar()
         {
@@ -90,11 +94,11 @@ namespace ApoStudio
             StackPanel left = Ui.H(Ui.Icon("\uE7C3", "New (Ctrl+N)", New, 15), Ui.Icon("\uE838", "Open (Ctrl+O)", OpenDialog, 15), Ui.Icon("\uE74E", "Save (Ctrl+S)", () => { Commit(); Save(Cur); }, 15), undoB, redoB, instantC); fileBar = left; DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
             devBox = Ui.Combo(Devices, Dev, o => { if (fillDev) return; S.Device = ((AudioDevice)o).Guid; Channels(); Recalc(); Remeasure(); }); devBox.MaxWidth = 300; devBox.Named("Device used for the analysis"); devBox.ToolTip = "Device used for the analysis graph";
             ComboBox lay = Ui.Combo(new object[] { "From device", "Mono", "Stereo", "Quadraphonic", "5.1 surround", "7.1 surround" }, S.Layout == "Stereo" ? "From device" : S.Layout, o => { S.Layout = (string)o; Channels(); Recalc(); Remeasure(); }); lay.Named("Channel configuration");
-            layBar = Ui.H(Ui.Text("Channels:").Margin(12, 0, 6, 0), lay); StackPanel r = Ui.H(Ui.Text("Device:").Margin(0, 0, 6, 0), devBox, layBar); graphBar = r; DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); toast.TextTrimming = TextTrimming.CharacterEllipsis; toast.Margin(16, 0, 12, 0); System.Windows.Automation.AutomationProperties.SetLiveSetting(toast, System.Windows.Automation.AutomationLiveSetting.Polite); d.Children.Add(toast); return d;
+            layBar = Ui.H(Ui.Text("Channels:").Margin(12, 0, 6, 0), lay); StackPanel r = Ui.H(Ui.Text("Device:").Margin(0, 0, 6, 0), devBox, layBar); graphBar = r; DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); toolBar = d; return d;
         }
-        FrameworkElement fileBar, graphBar, layBar; MenuItem editMenu; int at;
+        FrameworkElement toolBar, fileBar, graphBar, layBar; MenuItem editMenu; int at;
         /// Simple view shows the file buttons only on the page that uses them.
-        void Bars() { bool all = !S.Simple || at == 0; fileBar.Visibility = graphBar.Visibility = editMenu.Visibility = all ? Visibility.Visible : Visibility.Collapsed; layBar.Visibility = S.Simple ? Visibility.Collapsed : Visibility.Visible; }
+        void Bars() { bool all = !S.Simple || at == 0; toolBar.Visibility = fileBar.Visibility = graphBar.Visibility = editMenu.Visibility = all ? Visibility.Visible : Visibility.Collapsed; layBar.Visibility = S.Simple ? Visibility.Collapsed : Visibility.Visible; }
         public void SimpleView(bool on) { S.Simple = on; SaveSettings(); Bars(); if (SettingsP != null) SettingsP.Rebuild(); if (at == 3) BoardTab().Build(); if (at == 1) AudioTab().Redraw(); Say(on ? "Simple view is on." : "Showing every option."); }
         public void Go(int i)
         {
@@ -236,7 +240,7 @@ namespace ApoStudio
             if (Quick.Capture != null) { e.Handled = true; Quick.Capture(e); return; }
             if (sheet != null) { if (e.Key == Key.Escape) { e.Handled = true; CloseSheet(); } return; }
             bool ctrl = Keyboard.Modifiers == ModifierKeys.Control, text = Keyboard.FocusedElement is TextBox; Action a = null;
-            if (ctrl) switch (e.Key) { case Key.S: Commit(); a = () => Save(Cur); break; case Key.N: a = New; break; case Key.O: a = OpenDialog; break; case Key.D1: a = () => Go(0); break; case Key.D2: a = () => Go(1); break; case Key.D3: a = () => Go(2); break; case Key.D4: a = () => Go(3); break; case Key.D5: a = () => Go(4); break; case Key.F: a = () => { Go(2); SettingsP.FocusSearch(); }; break; }
+            if (ctrl) switch (e.Key) { case Key.S: Commit(); a = () => Save(Cur); break; case Key.N: a = New; break; case Key.O: a = OpenDialog; break; case Key.D1: case Key.D2: case Key.D3: case Key.D4: case Key.D5: a = () => Go(PageAt(e.Key - Key.D1)); break; case Key.F: a = () => { Go(2); SettingsP.FocusSearch(); }; break; }
             if (a == null && !text && page.Content == eq && Cur != null) { if (ctrl) switch (e.Key) { case Key.Z: a = Cur.Undo; break; case Key.Y: a = Cur.Redo; break; case Key.X: a = CutRows; break; case Key.C: a = CopyRows; break; case Key.V: a = PasteRows; break; } else if (e.Key == Key.Delete) a = DeleteRows; }
             if (a != null) { e.Handled = true; a(); }
         }

@@ -16,6 +16,7 @@ A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equaliz
 - **Phone remote:** play sounds, change volumes and control your mic from a phone on the same Wi-Fi. Scan a QR code to connect, in its browser or with the [Android app](docs/APO-Studio-Remote.apk) (off until you turn it on)
 - **Share packs:** send sounds, keys and themes to friends as one file
 - **Mic tools:** voice changer keys, a mic check that suggests settings, effects, a noise canceler with a slider, noise gate and a panic key
+- **Your layout:** arrange cards, tabs and pages in any order, and pick the folder your clips are saved to
 - **Looks:** 20 themes, clear and frosted glass, pictures, GIFs and live backgrounds
 - **FPS counter** for DirectX games
 

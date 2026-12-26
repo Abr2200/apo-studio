@@ -102,12 +102,25 @@ namespace ApoStudio
         /// Returns what to show on screen.
         public async Task<string> ClipThat()
         {
-            if (!w.S.ClipOn) return "Clip that is off. Turn it on first."; if (clipping) return "Still saving the last clip"; clipping = true; try { Pcm p = await Task.Run(() => back.Take()); if (p == null) return "Nothing to clip: it was silent"; Clip c = await AddSound(p, "Clip " + DateTime.Now.ToString("MMM d HH.mm.ss")); return c == null ? "The clip could not be saved" : "Clipped the last " + Num.F(p.Seconds, 0) + " seconds"; } finally { clipping = false; }
+            if (!w.S.ClipOn) return "Clip that is off. Turn it on first."; if (clipping) return "Still saving the last clip"; clipping = true; try { Pcm p = await Task.Run(() => back.Take()); if (p == null) return "Nothing to clip: it was silent"; Clip c = await AddSound(p, "Clip " + DateTime.Now.ToString("MMM d HH.mm.ss")); string to = w.S.ClipDir, bad = to == "" ? null : await Task.Run(() => KeepClip(p, to, DateTime.Now)); return c == null ? "The clip could not be saved" : bad != null ? "Clipped, but not saved to your clip folder: " + bad : "Clipped the last " + Num.F(p.Seconds, 0) + " seconds"; } finally { clipping = false; }
+        }
+        /// Also saves a clip as a normal sound file in the folder the user picked. Returns what went wrong, or null.
+        public static string KeepClip(Pcm p, string dir, DateTime when)
+        {
+            try { Directory.CreateDirectory(dir); string name = Path.Combine(dir, "Clip " + when.ToString("yyyy-MM-dd HH.mm.ss")), f = name + ".wav"; for (int i = 2; File.Exists(f); i++) f = name + " (" + i + ").wav"; Wav.Write(f, p); return null; } catch (Exception ex) { return ex.Message; }
+        }
+        /// The row that picks where clips go. The soundboard always keeps its own copy, so emptying that folder breaks nothing.
+        FrameworkElement ClipFolder()
+        {
+            Settings s = w.S; TextBlock path = Ui.Text(s.ClipDir == "" ? "Only on the soundboard" : s.ClipDir, s.ClipDir == "" ? "Muted" : "Text"); path.TextTrimming = TextTrimming.CharacterEllipsis; path.ToolTip = s.ClipDir == "" ? null : s.ClipDir; path.VerticalAlignment = VerticalAlignment.Center;
+            Button pick = Ui.Btn(s.ClipDir == "" ? "Choose folder…" : "Change…", () => { using (System.Windows.Forms.FolderBrowserDialog f = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should clips be saved?", SelectedPath = s.ClipDir != "" ? s.ClipDir : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) }) if (f.ShowDialog() == System.Windows.Forms.DialogResult.OK) { s.ClipDir = f.SelectedPath; w.SaveSettings(); Build(); } }).Named("Choose the clip folder"); StackPanel b = Ui.H(pick);
+            if (s.ClipDir != "") { b.Children.Add(Ui.Btn("Open", () => { if (Directory.Exists(s.ClipDir)) MainWindow.Shell(s.ClipDir); else w.Say("That folder is not there right now. It is made again with your next clip.", true); }).Named("Open the clip folder").Margin(8, 0, 0, 0)); b.Children.Add(Ui.Btn("Don't use a folder", () => { s.ClipDir = ""; w.SaveSettings(); Build(); }, "Ghost").Margin(8, 0, 0, 0)); }
+            DockPanel d = new DockPanel(); TextBlock l = Ui.Text("Save clips to"); l.Width = 104; l.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(l, Dock.Left); DockPanel.SetDock(b, Dock.Right); d.Children.Add(l); d.Children.Add(b.Margin(12, 0, 0, 0)); d.Children.Add(path); return d;
         }
         FrameworkElement ClipCard()
         {
             Settings s = w.S; object[] n = { "15 seconds", "30 seconds", "60 seconds" }; double[] sec = { 15, 30, 60 }; ComboBox c = Ui.Combo(n, n[Math.Max(0, Array.IndexOf(sec, s.ClipSec))], o => { s.ClipSec = sec[Array.IndexOf(n, o)]; w.SaveSettings(); back.Stop(); Care(); }); c.Width = 120; c.Named("Clip length"); clipState = Ui.Wrap(""); Button now = Ui.Btn("Clip that", async () => w.Say(await ClipThat()), "Primary"); now.IsEnabled = s.ClipOn;
-            CheckBox on = Ui.Check("Keep the last", s.ClipOn, v => { s.ClipOn = v; now.IsEnabled = v; w.SaveSettings(); Care(); }); on.Named("Keep the last seconds ready"); Care(); return Ui.Card("Clip that", "Something funny happened? Press a key and the last seconds of what you heard become a new sound.", Ui.V(Ui.W(on.Margin(0, 0, 8, 0), c.Margin(0, 0, 8, 0), Ui.Text("ready")), clipState.Margin(0, 8, 0, 0), Ui.Wrap("It hears everything your speakers play, including people in a call. Ask them before you share a clip.").Margin(0, 4, 0, 10), Ui.W(now.Margin(0, 0, 8, 0), KeyFor("clipthat", "Clip that"))));
+            CheckBox on = Ui.Check("Keep the last", s.ClipOn, v => { s.ClipOn = v; now.IsEnabled = v; w.SaveSettings(); Care(); }); on.Named("Keep the last seconds ready"); Care(); return Ui.Card("Clip that", "Something funny happened? Press a key and the last seconds of what you heard become a new sound.", Ui.V(Ui.W(on.Margin(0, 0, 8, 0), c.Margin(0, 0, 8, 0), Ui.Text("ready")), clipState.Margin(0, 8, 0, 0), Ui.Wrap("It hears everything your speakers play, including people in a call. Ask them before you share a clip.").Margin(0, 4, 0, 10), Ui.W(now.Margin(0, 0, 8, 0), KeyFor("clipthat", "Clip that")), ClipFolder().Margin(0, 14, 0, 0)));
         }
 
         // ---------- quieter music while talking ----------

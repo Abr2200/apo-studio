@@ -102,7 +102,7 @@ namespace ApoStudio
                 {
                     Buf b = bufs.FirstOrDefault(q => !q.Queued); if (at >= d.Data.Length && bufs.All(q => !q.Queued)) return;
                     if (b == null || at >= d.Data.Length) { if (ev.WaitOne(100)) idle = 0; else if (++idle > 25) throw new Exception("The sound device is not responding. If it belongs to Voicemeeter, check that Voicemeeter is running."); continue; }
-                    int n = Math.Min(size, d.Data.Length - at); double g = gain(); for (int i = 0; i + 1 < n; i += 2) { int v = (int)Math.Max(-32768, Math.Min(32767, BitConverter.ToInt16(d.Data, at + i) * g)); x[i] = (byte)v; x[i + 1] = (byte)(v >> 8); } Marshal.Copy(x, 0, b.Data, n); Marshal.WriteInt32(b.H, LenAt, n); Check(waveOutWrite(h, b.H, HS), "The sound device stopped"); at += n; if (loop && at >= d.Data.Length) at = 0;
+                    int n = Math.Min(size, d.Data.Length - at); double g = gain(); for (int i = 0; i + 1 < n; i += 2) { double z = BitConverter.ToInt16(d.Data, at + i) * g; if (g > 1) z = Tap.Soft((float)(z / 32768)) * 32767; int v = (int)Math.Max(-32768, Math.Min(32767, z)); x[i] = (byte)v; x[i + 1] = (byte)(v >> 8); } Marshal.Copy(x, 0, b.Data, n); Marshal.WriteInt32(b.H, LenAt, n); Check(waveOutWrite(h, b.H, HS), "The sound device stopped"); at += n; if (loop && at >= d.Data.Length) at = 0;
                 }
             }
             finally { if (h != IntPtr.Zero) { waveOutReset(h); foreach (Buf b in bufs) waveOutUnprepareHeader(h, b.H, HS); waveOutClose(h); } foreach (Buf b in bufs) Free(b); }
