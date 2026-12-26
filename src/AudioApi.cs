@@ -46,7 +46,7 @@ namespace ApoStudio
 
         public static List<AudioDevice> Devices()
         {
-            List<AudioDevice> r = new List<AudioDevice>(); HashSet<string> apo = ApoGuids();
+            List<AudioDevice> r = new List<AudioDevice>(); 
             IMMDeviceEnumerator en = Enumerator();
             for (int flow = 0; flow < 2; flow++)
             {
@@ -57,7 +57,7 @@ namespace ApoStudio
                 {
                     IMMDevice d; if (col.Item(i, out d) != 0) continue;
                     AudioDevice a = new AudioDevice(); d.GetId(out a.Id); a.Input = flow == 1; a.Default = a.Id == def;
-                    a.Guid = a.Id.Substring(a.Id.LastIndexOf('.') + 1); a.ApoInstalled = apo.Contains(a.Guid.ToLowerInvariant());
+                    a.Guid = a.Id.Substring(a.Id.LastIndexOf('.') + 1); a.ApoInstalled = ApoSetup.Mode(a.Guid) != "";
                     IPropertyStore ps; if (d.OpenPropertyStore(0, out ps) == 0)
                     {
                         a.Connection = Str(ps, KDesc); a.Adapter = Str(ps, KIface);
@@ -78,14 +78,6 @@ namespace ApoStudio
             string s = v.vt == 31 ? Marshal.PtrToStringUni(v.ptr) : ""; PropVariantClear(ref v); return s ?? "";
         }
         /// Devices APO is attached to, as recorded by its own Device Selector.
-        static HashSet<string> ApoGuids()
-        {
-            HashSet<string> h = new HashSet<string>();
-            using (RegistryKey hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-            using (RegistryKey k = hk.OpenSubKey(@"SOFTWARE\EqualizerAPO\Child APOs"))
-                if (k != null) foreach (string s in k.GetSubKeyNames()) h.Add(s.ToLowerInvariant());
-            return h;
-        }
         internal static IMMDevice Get(string id) { IMMDevice d; Marshal.ThrowExceptionForHR(Enumerator().GetDevice(id, out d)); return d; }
         public static string DefaultOutput() { IMMDevice d; string id; return Enumerator().GetDefaultAudioEndpoint(0, 0, out d) == 0 && d != null && d.GetId(out id) == 0 ? id : null; }
         /// Connected outputs, without reading their names.
