@@ -10,7 +10,7 @@ A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equaliz
 
 - **Equalizer:** edits the same config files as Equalizer APO, with a live graph, presets and VST2 plugins
 - **Mixer:** volume, mute, EQ and speakers for each app, plus a mini mixer on top of your game
-- **Soundboard:** play clips, music and text to speech into your mic, with folders, trimming and a key for each sound (needs the free [Voicemeeter](https://vb-audio.com/Voicemeeter/))
+- **Soundboard:** play clips, music and text to speech into your mic, with folders, trimming and a key for each sound (goes straight into your normal mic; the free [Voicemeeter](https://vb-audio.com/Voicemeeter/) also works)
 - **Record:** record your voice, or save the last seconds you heard as a new sound
 - **Game profiles:** each game gets its own sound, volumes and keys
 - **Phone remote:** play sounds from a phone on the same Wi-Fi (off until you turn it on)

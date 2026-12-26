@@ -94,7 +94,7 @@ namespace ApoStudio
         /// Plays a decoded sound to one device until it ends or stop() is true.
         public static void Out(string id, Pcm d, Func<double> gain, Func<bool> stop, bool loop = false)
         {
-            IntPtr h = IntPtr.Zero; List<Buf> bufs = new List<Buf>(); using (AutoResetEvent ev = new AutoResetEvent(false)) try
+            if (id == Line.Id) { Line.Play(d, gain, stop, loop); return; } IntPtr h = IntPtr.Zero; List<Buf> bufs = new List<Buf>(); using (AutoResetEvent ev = new AutoResetEvent(false)) try
             {
                 Fmt f = new Fmt(); f.tag = 1; f.ch = (short)d.Ch; f.rate = d.Rate; f.bits = 16; f.align = (short)(d.Ch * 2); f.bytes = d.Rate * f.align; Check(waveOutOpen(out h, Find(id, false), ref f, ev.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, 0x50000), "The sound could not be played");
                 int size = d.Rate / 50 * f.align, idle = 0; for (int i = 0; i < 4; i++) { Buf b = New(size); bufs.Add(b); Check(waveOutPrepareHeader(h, b.H, HS), "Output"); } byte[] x = new byte[size]; int at = 0;

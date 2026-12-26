@@ -69,7 +69,7 @@ namespace ApoStudio
 
     public class Settings
     {
-        public bool Simple = true, InstallAsked; public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
+        public bool Simple = true, InstallAsked, MusicOnly; public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
         public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools();
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
         public List<string> Open = new List<string>(); public string Active = "", Device = "", Channel = "L", Layout = "Stereo";

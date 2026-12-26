@@ -110,7 +110,7 @@ namespace ApoStudio
         {
             if (ApoSetup.Fake != null) return ApoSetup.Mode(d.Guid) != ""; AudioTools a = w.S.Audio; double before = await Middle(d, 900); if (double.IsNaN(before)) return null; bool keys = a.PackKeys; try { ToolsFile.Checking = a.PackKeys = true; Commit(); await Task.Delay(900); double during = await Middle(d, 900); return double.IsNaN(during) ? (bool?)null : ApoSetup.Moved(before, during); } finally { ToolsFile.Checking = false; a.PackKeys = keys; Commit(); }
         }
-        static bool Tail() { try { return File.Exists(Env.MainConfig) && ToolsFile.EndsInSection(File.ReadAllLines(Env.MainConfig)); } catch (IOException) { return false; } }
+        public static bool Tail() { try { return File.Exists(Env.MainConfig) && ToolsFile.EndsInSection(File.ReadAllLines(Env.MainConfig)); } catch (IOException) { return false; } }
         void SetSay(string s, bool good) { setSaid = s; setGood = good; Redraw(); }
         async void SetUp(AudioDevice d, string mode)
         {

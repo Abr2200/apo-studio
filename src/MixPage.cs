@@ -32,7 +32,7 @@ namespace ApoStudio
             else if (what == "eq") { if (a != null) m.Mute = a.Mute; m.Eq = !m.Eq; if (m.Eq && m.Preset == "Normal" && m.Bass == 0 && m.Mid == 0 && m.Clear == 0 && m.Treble == 0) Preset(m, "Bass + Clear"); r = n + (m.Eq ? " EQ: " + m.Preset : " EQ off"); }
             else
             {
-                if (!m.Mic && w.BoardTab().SendId == "") { w.Say("Press “Play through my mic” on the Soundboard page first.", true); return "Mic is not set up yet"; } if (a != null) m.Mute = a.Mute; m.Mic = !m.Mic; r = n + (m.Mic ? " plays in your mic" : " is out of your mic"); if (m.Mic && Chat(key)) w.Say("Careful: with " + n + " in your mic, people in the call may hear themselves.", true);
+                if (!m.Mic && w.BoardTab().SendId == "" && !w.BoardTab().UseLine()) return "Mic is not set up yet"; if (a != null) m.Mute = a.Mute; m.Mic = !m.Mic; r = n + (m.Mic ? " plays in your mic" : " is out of your mic"); if (m.Mic && Chat(key)) w.Say("Careful: with " + n + " in your mic, people in the call may hear themselves.", true);
             }
             w.MixChanged(); return r;
         }

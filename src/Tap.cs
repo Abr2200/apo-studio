@@ -97,6 +97,14 @@ namespace ApoStudio
         }
         void Play(Out o)
         {
+            if (o.Id == Line.Id)
+            {
+                bool on = false; Line.Play((b, n) =>
+                {
+                    const int Lo = Rate / 50 * 2, Hi = Rate / 10 * 2; int have = o.Waiting; if (have > Hi) { Interlocked.Add(ref o.Read, (have - Lo) / 2 * 2); have = o.Waiting; } if (!on && have >= Lo) on = true; int take = on ? Math.Min(have / 2, n) : 0; if (on && have == 0) on = false;
+                    double to = o.Gain(), from = o.Level < 0 ? to : o.Level; long at = o.Read; for (int i = 0; i < take; i++) b[i] += (o.Ring[(at + i * 2) % o.Ring.Length] + o.Ring[(at + i * 2 + 1) % o.Ring.Length]) * 0.5f * (float)(from + (to - from) * i / n); o.Level = to; Interlocked.Add(ref o.Read, take * 2);
+                }, true, () => stop); return;
+            }
             object x; Guid g = typeof(IClient).GUID; Check(Audio.Get(o.Id).Activate(ref g, 23, IntPtr.Zero, out x), "The output could not be opened"); IClient c = (IClient)x; Fmt f = Float; int task = 0; IntPtr mm = AvSetMmThreadCharacteristicsW("Pro Audio", ref task); using (AutoResetEvent ev = new AutoResetEvent(false)) try
             {
                 Check(c.Initialize(0, Event | Convert, 200000, 0, ref f, IntPtr.Zero), "The output could not be opened"); int size; Check(c.GetBufferSize(out size), "Output"); Check(c.SetEventHandle(ev.SafeWaitHandle.DangerousGetHandle()), "Output"); g = typeof(IRender).GUID; object s; Check(c.GetService(ref g, out s), "Output"); IRender r = (IRender)s; Check(c.Start(), "The output could not be started"); float[] buf = new float[size * 2]; bool ready = false; int quiet = 0;

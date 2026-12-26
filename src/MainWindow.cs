@@ -39,7 +39,7 @@ namespace ApoStudio
             ApplyTheme(); SourceInitialized += delegate { Theming.TitleBar(this, S.Theme); }; Activated += delegate { UpdatePause(); CheckDisk(); }; Deactivated += delegate { UpdatePause(); }; StateChanged += delegate { UpdatePause(); };
             PreviewKeyDown += Keys; DragOver += (o, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Copy; e.Handled = true; } }; Drop += FilesDropped; Closing += OnClosing;
             Mix = new Mixer(); Fps = new FpsCounter(this); PreviewMouseMove += (o, e) => Back.Live.Mouse(e.GetPosition(Back), false); PreviewMouseDown += (o, e) => Back.Live.Mouse(e.GetPosition(Back), true); MouseLeave += delegate { Back.Live.Mouse(new Point(-999, -999), false); };
-            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
+            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } ToolsFile.FreshMusic(S); Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
         }
 
         public Quick Hot; public bool Ready, Leaving, Again; public Updater Up;

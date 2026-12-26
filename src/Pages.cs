@@ -18,7 +18,7 @@ namespace ApoStudio
     /// Turns the Audio tab's effects into an ordinary config file that config.txt includes.
     public static class ToolsFile
     {
-        public const string Name = "APO Studio audio.txt"; public const string Inc = "Include: " + Name, MicName = "APO Studio mic.txt";
+        public const string Name = "APO Studio audio.txt"; public const string Inc = "Include: " + Name, MicName = "APO Studio mic.txt", MusicName = "APO Studio music.txt";
         public static List<string> Build(AudioTools a, string devicePattern, int[] rates = null)
         {
             List<string> r = new List<string> { "# Written by APO Studio's Audio tab. Changes made here by hand are replaced." }; if (devicePattern != "") r.Add("Device: " + devicePattern); r.Add("Channel: all");
@@ -50,7 +50,7 @@ namespace ApoStudio
         /// Keeps one Include line for a file at the top or bottom of the config. Packing mode always stays last.
         public static bool Place(ConfigDoc doc, string name, bool on, bool top)
         {
-            ConfigLine l = Find(doc, name), last = name == MicName ? null : Find(doc, MicName); if (l == null && !on) return false; int end = last != null ? doc.Lines.IndexOf(last) : doc.Lines.Count;
+            ConfigLine l = Find(doc, name), last = (name == Name ? Find(doc, MicName) : null) ?? (name == MusicName ? null : Find(doc, MusicName)); if (l == null && !on) return false; int end = last != null ? doc.Lines.IndexOf(last) : doc.Lines.Count;
             if (l == null) { doc.Insert(top ? 0 : end, new[] { "Include: " + name }); return true; } bool c = false;
             if (l.Enabled != on) { doc.Edit(l, l.Compose(on, l.Args), null); c = true; } if (on && doc.Lines.IndexOf(l) != (top ? 0 : end - 1)) { doc.Move(new[] { l }, top ? 0 : end); c = true; } return c;
         }
@@ -61,7 +61,7 @@ namespace ApoStudio
             List<ConfigLine> r = new List<ConfigLine>(); bool all = true; int depth = 0; foreach (ConfigLine l in d.Lines)
             {
                 if (l.Enabled && l.Kind == Kind.Device) all = l.Args.Equals("all", StringComparison.OrdinalIgnoreCase); else if (l.Enabled && l.Kind == Kind.Expression) { string k = l.Key.ToLowerInvariant(); if (k == "if") depth++; else if (k == "endif") depth = Math.Max(0, depth - 1); }
-                else if (l.Kind == Kind.Include && all && depth == 0 && l.Args != "" && !l.Args.Equals(Name, StringComparison.OrdinalIgnoreCase) && !l.Args.Equals(MicName, StringComparison.OrdinalIgnoreCase)) r.Add(l);
+                else if (l.Kind == Kind.Include && all && depth == 0 && l.Args != "" && !l.Args.Equals(Name, StringComparison.OrdinalIgnoreCase) && !l.Args.Equals(MicName, StringComparison.OrdinalIgnoreCase) && !l.Args.Equals(MusicName, StringComparison.OrdinalIgnoreCase)) r.Add(l);
             }
             return r;
         }
@@ -94,8 +94,11 @@ namespace ApoStudio
         }
         /// Equalizer APO may be reading the file at that moment, so try a few times.
         static void Put(string file, string text) { for (int i = 0; ; i++) try { if (!File.Exists(file) || File.ReadAllText(file) != text) File.WriteAllText(file, text); return; } catch (IOException) { if (i >= 5) throw; System.Threading.Thread.Sleep(30); } }
-        public static bool Ours(string path) { return new[] { Name, MicName }.Any(n => path.Equals(Path.Combine(Env.ConfigDir, n), StringComparison.OrdinalIgnoreCase)); }
+        /// At the start: the plugin of this version, and the row that loads it.
+        public static void FreshMusic(Settings s) { if (s.BoardSend != Line.Id || !Directory.Exists(Env.ConfigDir)) return; try { Line.Prepare(); Put(Path.Combine(Env.ConfigDir, MusicName), string.Join("\r\n", Line.Rows) + "\r\n"); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        public static bool Ours(string path) { return new[] { Name, MicName, MusicName }.Any(n => path.Equals(Path.Combine(Env.ConfigDir, n), StringComparison.OrdinalIgnoreCase)); }
         static bool Linked(string name) { Encoding e; return File.Exists(Env.MainConfig) && ConfigDoc.ReadText(Env.MainConfig, out e).Split('\n').Select(x => new ConfigLine(x.TrimEnd('\r'))).Any(x => x.Enabled && x.Kind == Kind.Include && x.Args.Equals(name, StringComparison.OrdinalIgnoreCase)); }
+        public static bool MusicLinked { get { try { return Linked(MusicName); } catch (IOException) { return true; } catch (UnauthorizedAccessException) { return true; } } }
         public static bool MicLinked { get { try { return Linked(MicName); } catch (IOException) { return true; } catch (UnauthorizedAccessException) { return true; } } }
         /// Follows the config when the app's own rows were removed or turned off by hand.
         public static void Sync(AudioTools a)
@@ -111,7 +114,7 @@ namespace ApoStudio
             ConfigDoc open = w.Docs.FirstOrDefault(x => x.Path != null && x.Path.Equals(Env.MainConfig, StringComparison.OrdinalIgnoreCase));
             if (open != null && open.Dirty) w.Save(open); // never mix half-edited rows into this change
             ConfigDoc doc = open ?? (File.Exists(Env.MainConfig) ? ConfigDoc.Load(Env.MainConfig) : new ConfigDoc { FinalNewLine = true });
-            bool changed = Place(doc, MicName, a.Packing || a.PackKeys, false); changed |= Place(doc, Name, a.On, !a.AfterRows); if (!changed) { w.Recalc(); w.Remeasure(); return; }
+            bool changed = Place(doc, MicName, a.Packing || a.PackKeys, false); changed |= Place(doc, Name, a.On, !a.AfterRows); bool line = w.S.BoardSend == Line.Id; if (line) Put(Path.Combine(Env.ConfigDir, MusicName), string.Join("\r\n", Line.Rows) + "\r\n"); changed |= Place(doc, MusicName, line, false); if (!changed) { w.Recalc(); w.Remeasure(); return; }
             if (open != null) w.Save(doc); else doc.Save(Env.MainConfig); w.Recalc(); w.Remeasure();
         }
     }
