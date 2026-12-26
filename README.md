@@ -13,7 +13,7 @@ A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equaliz
 - **Soundboard:** play clips, music and text to speech into your mic, with folders, trimming and a key for each sound (goes straight into your normal mic; the free [Voicemeeter](https://vb-audio.com/Voicemeeter/) also works)
 - **Record:** record your voice, or save the last seconds you heard as a new sound
 - **Game profiles:** each game gets its own sound, volumes and keys
-- **Phone remote:** play sounds from a phone on the same Wi-Fi (off until you turn it on)
+- **Phone remote:** play sounds and change volumes from a phone on the same Wi-Fi, in its browser or with the [Android app](docs/APO-Studio-Remote.apk) (off until you turn it on)
 - **Share packs:** send sounds, keys and themes to friends as one file
 - **Mic tools:** test, effects, voices and noise gate
 - **Looks:** themes, pictures, GIFs and live backgrounds

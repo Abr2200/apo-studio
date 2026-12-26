@@ -36,15 +36,18 @@ namespace ApoStudio
             FrameworkElement m = MenuBar(), t = ToolBar(); DockPanel.SetDock(m, Dock.Top); DockPanel.SetDock(t, Dock.Top); shell.Children.Add(m); shell.Children.Add(t); shell.Children.Add(page); BuildEq(); pages[0] = eq;
             toastT.Interval = TimeSpan.FromSeconds(6); toastT.Tick += delegate { toastT.Stop(); toast.Text = ""; }; setT.Interval = TimeSpan.FromMilliseconds(300); setT.Tick += delegate { FlushSettings(); }; saveT.Interval = TimeSpan.FromMilliseconds(120); saveT.Tick += delegate { saveT.Stop(); AutoSave(); };
             measT.Interval = TimeSpan.FromMilliseconds(450); measT.Tick += delegate { measT.Stop(); RunMeasure(); }; calcT.Interval = TimeSpan.FromMilliseconds(25); calcT.Tick += delegate { calcT.Stop(); Calc(); };
-            ApplyTheme(); SourceInitialized += delegate { Theming.TitleBar(this, S.Theme); }; Activated += delegate { UpdatePause(); CheckDisk(); }; Deactivated += delegate { UpdatePause(); }; StateChanged += delegate { UpdatePause(); };
+            ApplyTheme(); SourceInitialized += delegate { Theming.TitleBar(this, S.Theme); }; Activated += delegate { UpdatePause(); CheckDisk(); }; Deactivated += delegate { UpdatePause(); }; StateChanged += delegate { if (WindowState != WindowState.Minimized) wasMax = WindowState == WindowState.Maximized; else if (S.TrayMin) Dispatcher.BeginInvoke((Action)(() => { if (WindowState == WindowState.Minimized && IsVisible) ToTray(); })); UpdatePause(); };
             PreviewKeyDown += Keys; DragOver += (o, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Copy; e.Handled = true; } }; Drop += FilesDropped; Closing += OnClosing;
             Mix = new Mixer(); Fps = new FpsCounter(this); PreviewMouseMove += (o, e) => Back.Live.Mouse(e.GetPosition(Back), false); PreviewMouseDown += (o, e) => Back.Live.Mouse(e.GetPosition(Back), true); MouseLeave += delegate { Back.Live.Mouse(new Point(-999, -999), false); };
-            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } ToolsFile.FreshMusic(S); Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
+            OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } ToolsFile.FreshMusic(S); RemoteAuto(); Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
         }
 
         public Quick Hot; public bool Ready, Leaving, Again; public Updater Up;
         public AudioPage AudioTab() { if (AudioP == null) pages[1] = AudioP = new AudioPage(this); return AudioP; }
-        public void Reveal() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); if (AudioP != null) AudioP.Active(page.Content == AudioP); }
+        bool wasMax;
+        /// Hides the window. The app goes on from its icon next to the clock.
+        void ToTray() { Remember(); Hide(); if (AudioP != null) AudioP.Active(false); UpdatePause(); Hot.Hidden(); FlushSettings(); }
+        public void Reveal() { Show(); if (WindowState == WindowState.Minimized) WindowState = wasMax ? WindowState.Maximized : WindowState.Normal; Activate(); if (AudioP != null) AudioP.Active(page.Content == AudioP); }
         public void Exit() { if (!IsVisible && Docs.Any(d => d.Dirty)) Reveal(); Leaving = true; Close(); }
         public BoardPage BoardTab() { if (boardP == null) pages[3] = boardP = new BoardPage(this); return boardP; }
         public MixPage MixTab() { if (mixP == null) pages[4] = mixP = new MixPage(this); return mixP; }
@@ -216,13 +219,13 @@ namespace ApoStudio
         void CloseDoc(ConfigDoc d) { if (d.Lines.Any(vst.ContainsKey)) { Say("Close the plugin window from " + d.Name + " first.", true); return; } if (d == Cur) Commit(); if (!Docs.Contains(d) || !Confirm(d)) return; int i = Docs.IndexOf(d); Docs.Remove(d); lists.Remove(d); if (Docs.Count == 0) New(); else if (d == Cur) Select(Docs[Math.Min(i, Docs.Count - 1)]); else Tabs(); }
         void OnClosing(object o, System.ComponentModel.CancelEventArgs e)
         {
-            Commit(); if (AudioP != null) AudioP.Flush(); saveT.Stop(); AutoSave(); if (S.Tray && !Leaving) { e.Cancel = true; Remember(); Hide(); if (AudioP != null) AudioP.Active(false); UpdatePause(); Hot.Hidden(); FlushSettings(); return; } foreach (ConfigDoc d in Docs.ToList()) if (!Confirm(d)) { e.Cancel = true; Leaving = false; return; } if (Remote != null) Remote.Dispose(); CloseSheet(); Play.End(); AudioTab().Flush(); if (mini != null) MiniToggle(); BoardTab().EndMore(); Hot.Dispose(); Fps.Dispose(); Mix.Dispose(); Vm.Close();
+            Commit(); if (AudioP != null) AudioP.Flush(); saveT.Stop(); AutoSave(); if (S.Tray && !Leaving) { e.Cancel = true; ToTray(); return; } foreach (ConfigDoc d in Docs.ToList()) if (!Confirm(d)) { e.Cancel = true; Leaving = false; return; } if (Remote != null) Remote.Dispose(); CloseSheet(); Play.End(); AudioTab().Flush(); if (mini != null) MiniToggle(); BoardTab().EndMore(); Hot.Dispose(); Fps.Dispose(); Mix.Dispose(); Vm.Close();
             foreach (Process p in vst.Values.ToList()) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             Remember(); FlushSettings();
         }
         void Remember()
         {
-            S.Open = Docs.Where(d => d.Path != null).Select(d => d.Path).ToList(); S.Active = Cur == null || Cur.Path == null ? "" : Cur.Path; S.Maximized = WindowState == WindowState.Maximized; Rect b = RestoreBounds; if (!b.IsEmpty) { S.W = b.Width; S.H = b.Height; } if (S.ShowAnalysis) S.AnalysisH = eq.RowDefinitions[3].Height.Value;
+            S.Open = Docs.Where(d => d.Path != null).Select(d => d.Path).ToList(); S.Active = Cur == null || Cur.Path == null ? "" : Cur.Path; S.Maximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && wasMax); Rect b = RestoreBounds; if (!b.IsEmpty) { S.W = b.Width; S.H = b.Height; } if (S.ShowAnalysis) S.AnalysisH = eq.RowDefinitions[3].Height.Value;
         }
         /// Sliders call this many times a second, so the file is written once things settle.
         public void SaveSettings() { setT.Stop(); setT.Start(); }

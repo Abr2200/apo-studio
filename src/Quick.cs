@@ -156,7 +156,13 @@ namespace ApoStudio
                 StackPanel l = Ui.V(Ui.Text(a[1])); string note = Failed.Contains(id) ? "Another app already uses this key. Pick a different one." : a[2]; if (note != "") l.Children.Add(Ui.Wrap(note, Failed.Contains(id) ? "Warn" : "Muted")); d.Children.Add(l); s.Children.Add(d);
             }
             p.Children.Add(Ui.Card("Hotkeys", "These work in games and other apps while APO Studio is running. Click a box, then press the key you want.", s));
-            p.Children.Add(Ui.Card("Background", null, Ui.V(Ui.Check("Keep running in the tray when I close the window", w.S.Tray, v => { w.S.Tray = v; w.SaveSettings(); }), Ui.Check("Show a small message on screen when a hotkey is used", w.S.Osd, v => { w.S.Osd = v; w.SaveSettings(); }).Margin(0, 8, 0, 0), Ui.Check("Start with Windows, hidden in the tray", AutoStart, v => { try { AutoStart = v; } catch (UnauthorizedAccessException ex) { w.Say(ex.Message, true); } }).Margin(0, 8, 0, 0), Ui.Wrap("If you move the app after turning this on, turn it off and on again.").Margin(24, 2, 0, 0))));
+            p.Children.Add(Ui.Card("On screen", null, Ui.Check("Show a small message on screen when a hotkey is used", w.S.Osd, v => { w.S.Osd = v; w.SaveSettings(); })));
+        }
+        /// Settings, Setup and general: what the icon next to the clock does.
+        public FrameworkElement TrayCard()
+        {
+            CheckBox start = Ui.Check("Start with Windows, hidden in the tray", AutoStart, v => { try { AutoStart = v; } catch (UnauthorizedAccessException ex) { w.Say(ex.Message, true); } });
+            return Ui.Card("System tray", "The tray is the row of small icons next to the clock. While APO Studio is there, your hotkeys, sounds and music keep working. Click its icon to open it, right-click it to exit.", Ui.V(Ui.Check("Keep running in the tray when I close the window", w.S.Tray, v => { w.S.Tray = v; w.SaveSettings(); }), Ui.Check("Hide in the tray when I minimize the window", w.S.TrayMin, v => { w.S.TrayMin = v; w.SaveSettings(); }).Margin(0, 8, 0, 0), start.Margin(0, 8, 0, 0), Ui.Wrap("If you move the app after turning this on, turn it off and on again.").Margin(24, 2, 0, 0)));
         }
     }
 }

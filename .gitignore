@@ -1,2 +1,4 @@
 *.exe
 *.old
+*.jks
+*.idsig
