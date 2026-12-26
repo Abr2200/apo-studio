@@ -12,11 +12,12 @@ A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equaliz
 - **Mixer:** volume, mute, EQ and speakers for each app, plus a mini mixer on top of your game
 - **Soundboard:** play clips, your own songs, Spotify and text to speech into your mic, with folders, a queue, pictures, trimming and a key for each sound (goes straight into your normal mic; the free [Voicemeeter](https://vb-audio.com/Voicemeeter/) also works)
 - **Record:** record your voice, or save the last seconds you heard as a new sound
+- **Pictures:** give apps, games and sounds their own picture or moving GIF
 - **Game profiles:** each game gets its own sound, volumes and keys
 - **Phone remote:** play sounds, change volumes and control your mic from a phone on the same Wi-Fi. Scan a QR code to connect, in its browser or with the [Android app](docs/APO-Studio-Remote.apk) (off until you turn it on)
 - **Share packs:** send sounds, keys and themes to friends as one file
 - **Mic tools:** voice changer keys, a mic check that suggests settings, effects, a noise canceler with a slider, noise gate and a panic key
-- **Your layout:** arrange cards, tabs and pages in any order, and pick the folder your clips are saved to
+- **Your layout:** right-click almost anything for its options, arrange cards, tabs and pages in any order, and pick the folder your clips are saved to
 - **Looks:** 20 themes, clear and frosted glass, pictures, GIFs and live backgrounds
 - **FPS counter** for DirectX games
 

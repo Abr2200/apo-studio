@@ -27,7 +27,7 @@ namespace ApoStudio
         {
             Clip c = new Clip { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Name = name.Length > 40 ? name.Substring(0, 40).Trim() + "…" : name, Folder = w.S.Folder }; c.File = c.Id + ".wav"; try { await Task.Run(() => { Directory.CreateDirectory(Dir); Wav.Write(Path.Combine(Dir, c.File), p); }); } catch (IOException ex) { w.Say("Not saved: " + ex.Message, true); return null; } catch (UnauthorizedAccessException ex) { w.Say("Not saved: " + ex.Message, true); return null; } w.S.Clips.Add(c); w.SaveSettings(); w.BoardRedraw(); return c;
         }
-        Button KeyFor(string id, string what) { Button b = null; bool has = w.S.Hot.ContainsKey(id), bad = w.Hot.Failed.Contains(id); b = Ui.Btn(!has ? "Set a key" : bad ? "Key in use" : "Key: " + w.Hot.Label(id), () => { if (w.S.Hot.ContainsKey(id)) { w.Hot.Set(id, null); Build(); } else w.Hot.Pick(b, id, Build); }); b.Named("Key for " + what); b.ToolTip = has ? "Click to remove this key" : "Set a key"; return b; }
+        Button KeyFor(string id, string what) { Button b = null; bool has = w.S.Hot.ContainsKey(id), bad = w.Hot.Failed.Contains(id); b = Ui.Btn(!has ? "Set a key" : bad ? "Key in use" : "Key: " + w.Hot.Label(id), () => { if (w.S.Hot.ContainsKey(id)) { w.Hot.Set(id, null); Build(); } else w.Hot.Pick(b, id, Build); }); b.Named("Key for " + what); b.ToolTip = has ? "Click to remove this key" : "Set a key"; return b.Keys(w, id, Build); }
 
         // ---------- folders ----------
         bool Shown(Clip c) { return w.S.Folder == "" || c.Folder == w.S.Folder; }
@@ -39,10 +39,14 @@ namespace ApoStudio
         {
             c.Folder = f; string id = "clip:" + c.Id, key; if (w.S.Hot.TryGetValue(id, out key) && w.S.Hot.Any(x => x.Key != id && x.Value == key && !w.Hot.Share(x.Key, id))) { w.Hot.Set(id, null); w.Say("Its key is already used in that folder, so it was removed."); } w.Hot.Register(); w.SaveSettings(); w.BoardRedraw();
         }
+        void FolderOptions(ContextMenu m, string f)
+        {
+            m.Items.Add(Ui.Item("Rename folder", () => w.Ask("Rename folder", f, "Rename", n => { if (n != f && w.S.Folders.Any(x => x != f && x.Equals(n, StringComparison.OrdinalIgnoreCase))) { w.Say("There is already a folder with that name.", true); return; } int i = w.S.Folders.IndexOf(f); if (i < 0) return; w.S.Folders[i] = n; foreach (Clip c in w.S.Clips.Where(x => x.Folder == f)) c.Folder = n; Folder(n); }))); m.Items.Add(Ui.Item("Remove folder, keep its sounds", () => { w.S.Folders.Remove(f); foreach (Clip c in w.S.Clips.Where(x => x.Folder == f).ToList()) MoveTo(c, ""); Folder(""); }));
+        }
         FrameworkElement FolderRow()
         {
-            WrapPanel p = new WrapPanel(); Action<string, string> tab = (f, t) => { Button b = Ui.Btn(t, () => Folder(f), w.S.Folder == f ? "Primary" : null); b.Named(f == "" ? "Show all sounds" : "Folder " + f); p.Children.Add(b.Margin(0, 0, 6, 6)); }; if (w.S.Folders.Count > 0) { tab("", "All"); foreach (string f in w.S.Folders) tab(f, f); }
-            if (w.S.Folder != "") { string f = w.S.Folder; Button o = null; o = Ui.Btn("…", () => { ContextMenu m = new ContextMenu(); m.Items.Add(Ui.Item("Rename folder", () => w.Ask("Rename folder", f, "Rename", n => { if (n != f && w.S.Folders.Any(x => x != f && x.Equals(n, StringComparison.OrdinalIgnoreCase))) { w.Say("There is already a folder with that name.", true); return; } int i = w.S.Folders.IndexOf(f); if (i < 0) return; w.S.Folders[i] = n; foreach (Clip c in w.S.Clips.Where(x => x.Folder == f)) c.Folder = n; Folder(n); }))); m.Items.Add(Ui.Item("Remove folder, keep its sounds", () => { w.S.Folders.Remove(f); foreach (Clip c in w.S.Clips.Where(x => x.Folder == f).ToList()) MoveTo(c, ""); Folder(""); })); Ui.Popup(o, m); }).Named("Options for folder " + f); p.Children.Add(o.Margin(0, 0, 6, 6)); }
+            WrapPanel p = new WrapPanel(); Action<string, string> tab = (f, t) => { Button b = Ui.Btn(t, () => Folder(f), w.S.Folder == f ? "Primary" : null); b.Named(f == "" ? "Show all sounds" : "Folder " + f); if (f != "") b.Menu(m => { m.Add("Open", () => Folder(f)); FolderOptions(m, f); }); p.Children.Add(b.Margin(0, 0, 6, 6)); }; if (w.S.Folders.Count > 0) { tab("", "All"); foreach (string f in w.S.Folders) tab(f, f); }
+            if (w.S.Folder != "") { string f = w.S.Folder; Button o = null; o = Ui.Btn("…", () => { ContextMenu m = new ContextMenu(); FolderOptions(m, f); Ui.Popup(o, m); }).Named("Options for folder " + f); p.Children.Add(o.Margin(0, 0, 6, 6)); }
             p.Children.Add(Ui.Btn("+ Folder", () => NewFolder(Folder), "Ghost").Named("New folder…").Margin(0, 0, 6, 6)); if (w.S.Folders.Count > 0) { TextBlock l = Ui.Text("Next folder:", "Muted"); l.VerticalAlignment = VerticalAlignment.Center; p.Children.Add(l.Margin(12, 0, 8, 6)); p.Children.Add(KeyFor("folder", "the next folder").Margin(0, 0, 0, 6)); } return p;
         }
         MenuItem FolderMenu(Clip c)

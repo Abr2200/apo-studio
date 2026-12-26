@@ -66,7 +66,7 @@ namespace ApoStudio
         public static Border Card(string title, string sub, UIElement body)
         {
             StackPanel s = V(Text(title, "Text", 15, true)); if (sub != null) s.Children.Add(Wrap(sub).Margin(0, 3, 0, 0)); if (body != null) { ((FrameworkElement)body).Margin(0, 12, 0, 0); s.Children.Add(body); }
-            Border b = new Border(); b.Uid = title; b.Child = s; b.BorderThickness = new Thickness(1); b.Padding = new Thickness(16, 13, 16, 15); b.Margin = new Thickness(0, 0, 0, 10);
+            Border b = new Border(); b.Menu(m => { if (MainWindow.I != null) MainWindow.I.CardMenu(b, m); }); b.Uid = title; b.Child = s; b.BorderThickness = new Thickness(1); b.Padding = new Thickness(16, 13, 16, 15); b.Margin = new Thickness(0, 0, 0, 10);
             return b.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line").Res(Border.CornerRadiusProperty, "Corner");
         }
         public static FormattedText Fmt(FrameworkElement e, string s, double size, Brush b) { return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, b, 1.0); }
@@ -133,6 +133,10 @@ namespace ApoStudio
             s.ToolTip = "Double-click to reset"; s.PreviewMouseDoubleClick += delegate { Dispatcher.BeginInvoke((Action)delegate { s.Value = def; }); };
             box = Ui.Box(Num.F(value, digits), t => { double v; if (Num.Try(t, out v)) s.Value = Num.Clamp(v, min, max); ((Action<string>)box.Tag)(Num.F(s.Value, digits)); }); box.TextAlignment = TextAlignment.Right; box.Named(label + " value"); SetColumn(box, 2); Children.Add(box);
             TextBlock u = Ui.Text(unit, "Muted").Margin(5, 0, 0, 0); SetColumn(u, 3); Children.Add(u);
+            Func<double, string> say = v => Num.F(v, digits) + (unit == "" ? "" : unit == "%" ? "%" : " " + unit); this.Menu(m =>
+            {
+                m.Add("Back to normal (" + say(def) + ")", () => s.Value = def); m.Add("Lowest (" + say(min) + ")", () => s.Value = min); m.Add("Highest (" + say(max) + ")", () => s.Value = max); if (MainWindow.I == null) return; m.Line(); m.Add("Copy value", () => MainWindow.I.CopyText(Num.F(s.Value, digits))); m.Add("Paste value", () => { double v; if (Num.Try(MainWindow.I.ClipText().Trim(), out v)) s.Value = Num.Clamp(v, min, max); else MainWindow.I.Say("There is no number to paste."); });
+            });
             s.ValueChanged += delegate { double v = Math.Round(s.Value / step) * step; ((Action<string>)box.Tag)(Num.F(v, digits)); if (!quiet) change(v); };
         }
         public void Show(double v) { if (s.IsMouseCaptureWithin || box.IsKeyboardFocused) return; quiet = true; s.Value = v; quiet = false; }
@@ -202,7 +206,8 @@ namespace ApoStudio
             if (h >= 0) { drag = hot = h; CaptureMouse(); if (e.ClickCount == 1 || Custom) OnMouseMove(e); else { Pts[h][1] = 0; drag = -1; ReleaseMouseCapture(); Fire(); } }
         }
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = -1; ReleaseMouseCapture(); }
-        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { int h = Hit(e.GetPosition(this)); if (h < 0 || drag >= 0) return; e.Handled = true; if (Custom && Pts.Count > 1) { Pts.RemoveAt(h); hot = -1; } else Pts[h][1] = 0; Fire(); }
+        bool ate; /* a point took this click, so no menu */ protected override void OnContextMenuOpening(ContextMenuEventArgs e) { if (ate) e.Handled = true; ate = false; base.OnContextMenuOpening(e); }
+        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { int h = Hit(e.GetPosition(this)); ate = h >= 0 || drag >= 0; if (h < 0 || drag >= 0) return; e.Handled = true; if (Custom && Pts.Count > 1) { Pts.RemoveAt(h); hot = -1; } else Pts[h][1] = 0; Fire(); }
         protected override void OnMouseLeave(MouseEventArgs e) { if (drag < 0) { hot = -1; InvalidateVisual(); } }
     }
 

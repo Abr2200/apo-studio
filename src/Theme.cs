@@ -92,7 +92,7 @@ namespace ApoStudio
         public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools();
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayMin, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
         public List<string> Open = new List<string>(); public string Active = "", Device = "", Channel = "L", Layout = "Stereo";
-        public List<Clip> Clips = new List<Clip>(); public string BoardMic = "", BoardSend = "", BoardHear = ""; public bool BoardHearOn = true, BoardEven = true; public double BoardVol = 100, BoardHearVol = 40;
+        public Dictionary<string, string> AppPics = new Dictionary<string, string>(); /* pictures of apps, by program name */ public List<Clip> Clips = new List<Clip>(); public string BoardMic = "", BoardSend = "", BoardHear = ""; public bool BoardHearOn = true, BoardEven = true; public double BoardVol = 100, BoardHearVol = 40;
         public List<string> Folders = new List<string>(); public string Folder = "", SayText = "", SayVoice = "", DuckMic = "", Seen = "", ClipDir = ""; public bool ClipOn, DuckOn; public double SayRate, ClipSec = 30, DuckDepth = 70, DuckAt = -40, GateAmt = 3, MiniX = -100000, MiniY; public List<Profile> Games = new List<Profile>(); public Profile Before; public string InGame = "";
         public double W = 1100, H = 820, AnalysisH = 280, FpsSize = 18; public string FpsCorner = "Top left"; public Dictionary<string, AppMix> Apps = new Dictionary<string, AppMix>();
         static string FilePath { get { return Path.Combine(Env.DataDir, "settings.json"); } }
@@ -132,7 +132,7 @@ namespace ApoStudio
         }
         public static Settings Repair(Settings s)
         {
-            s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); Louder(s); s.Order = s.Order.Where(x => x.Value != null).Take(40).ToDictionary(x => x.Key, x => x.Value.Where(q => !string.IsNullOrEmpty(q)).Distinct().Take(200).ToList()); s.BoardVol = In(s.BoardVol, 0, 300); s.BoardHearVol = In(s.BoardHearVol, 0, 200);
+            s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); Louder(s); s.AppPics = s.AppPics.Where(x => !string.IsNullOrEmpty(x.Value) && Looks.IsPicture(x.Value)).Take(300).ToDictionary(x => x.Key, x => x.Value); s.Order = s.Order.Where(x => x.Value != null).Take(40).ToDictionary(x => x.Key, x => x.Value.Where(q => !string.IsNullOrEmpty(q)).Distinct().Take(200).ToList()); s.BoardVol = In(s.BoardVol, 0, 300); s.BoardHearVol = In(s.BoardHearVol, 0, 200);
             s.PhoneKeys = s.PhoneKeys.Where(x => x != null && x.Length == 64).Distinct().Take(20).ToList(); s.Unfolded = s.Unfolded.Where(x => x != null).Distinct().Take(100).ToList(); s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) { c.Volume = In(c.Volume, 0, 500); c.Start = In(c.Start, 0, 3600); c.End = In(c.End, 0, 3600); c.FadeIn = In(c.FadeIn, 0, 60); c.FadeOut = In(c.FadeOut, 0, 60); if (!Looks.IsColor(c.Color)) c.Color = ""; if (!Looks.IsPicture(c.Picture)) c.Picture = ""; } s.Songs = s.Songs.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Take(BoardPage.MaxSongs).ToList(); s.SongVol = In(s.SongVol, 0, 300); s.SongAt = Math.Floor(In(s.SongAt, 0, Math.Max(0, s.Songs.Count - 1))); s.Folders = s.Folders.Where(x => !string.IsNullOrWhiteSpace(x)).Concat(s.Clips.Select(x => x.Folder).Where(x => x != "")).Distinct().ToList(); if (!s.Folders.Contains(s.Folder)) s.Folder = ""; s.SayRate = In(s.SayRate, -10, 10); s.ClipSec = s.ClipSec < 23 ? 15 : s.ClipSec > 45 ? 60 : 30; s.DuckDepth = In(s.DuckDepth, 10, 100); s.DuckAt = In(s.DuckAt, -70, -10); s.GateAmt = In(s.GateAmt, 0, 10); s.FpsSize = In(s.FpsSize, 10, 48);
             s.Apps = Repair(s.Apps); s.Hot = Repair(s.Hot); return s;
         }
@@ -189,7 +189,7 @@ namespace ApoStudio
     public class Backdrop : Grid
     {
         readonly Image img = new Image(); readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
-        public readonly LiveView Live = new LiveView(); BitmapDecoder dec; Stream src; WriteableBitmap canvas; byte[] back, saved; int w, h, frame; double speed = 1; string loaded = "";
+        public readonly LiveView Live = new LiveView(); BitmapDecoder dec; Stream src; WriteableBitmap canvas; Gif gif; double speed = 1; string loaded = "";
         public string Error = ""; public int FrameCount { get { return dec == null ? 0 : dec.Frames.Count; } } public int FramesShown;
 
         public Backdrop() { IsHitTestVisible = false; ClipToBounds = true; Children.Add(img); Children.Add(Live); timer.Tick += delegate { Next(); }; }
@@ -216,35 +216,22 @@ namespace ApoStudio
                     // Large photos are decoded near screen size to save memory.
                     BitmapImage bi = new BitmapImage(); src.Position = 0; int pw = dec.Frames[0].PixelWidth; dec = null; bi.BeginInit(); bi.StreamSource = src; bi.CacheOption = BitmapCacheOption.OnLoad; if (pw > 2560) bi.DecodePixelWidth = 2560; bi.EndInit(); bi.Freeze(); img.Source = bi; src.Dispose(); src = null; return;
                 }
-                w = Meta(dec.Metadata, "/logscrdesc/Width", dec.Frames[0].PixelWidth); h = Meta(dec.Metadata, "/logscrdesc/Height", dec.Frames[0].PixelHeight);
-                if ((long)w * h > 40000000) throw new InvalidDataException("it is too large."); back = new byte[w * h * 4]; saved = null; canvas = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); img.Source = canvas; frame = 0; FramesShown = 0; Next();
+                gif = new Gif(dec, 40000000); canvas = new WriteableBitmap(gif.W, gif.H, 96, 96, PixelFormats.Pbgra32, null); img.Source = canvas; FramesShown = 0; Next();
             }
-            catch (Exception ex) { canvas = null; back = null; Error = "Could not open that picture: " + ex.Message; dec = null; }
+            catch (Exception ex) { canvas = null; gif = null; Error = "Could not open that picture: " + ex.Message; dec = null; }
         }
-        static int Meta(ImageMetadata m, string q, int def) { try { object o = ((BitmapMetadata)m).GetQuery(q); return o == null ? def : Convert.ToInt32(o); } catch (Exception) { return def; } } // any metadata failure means "absent"
-
-        int disposal, fx, fy, fw, fh;
         void Next()
         {
             if (dec == null) return;
             try
             {
-                if (frame == 0) { Array.Clear(back, 0, back.Length); disposal = 0; }
-                else if (disposal == 2) for (int y = 0; y < fh; y++) Array.Clear(back, ((fy + y) * w + fx) * 4, fw * 4);
-                else if (disposal == 3 && saved != null) Buffer.BlockCopy(saved, 0, back, 0, back.Length);
-                BitmapFrame f = dec.Frames[frame]; ImageMetadata m = f.Metadata;
-                int delay = Meta(m, "/grctlext/Delay", 10) * 10; disposal = Meta(m, "/grctlext/Disposal", 0); fx = Meta(m, "/imgdesc/Left", 0); fy = Meta(m, "/imgdesc/Top", 0);
-                int sw = f.PixelWidth, sh = f.PixelHeight; fw = Math.Max(0, Math.Min(sw, w - fx)); fh = Math.Max(0, Math.Min(sh, h - fy));
-                if (disposal == 3) { if (saved == null) saved = new byte[back.Length]; Buffer.BlockCopy(back, 0, saved, 0, back.Length); }
-                byte[] px = new byte[sw * sh * 4]; new FormatConvertedBitmap(f, PixelFormats.Pbgra32, null, 0).CopyPixels(px, sw * 4, 0);
-                for (int y = 0; y < fh; y++) for (int x = 0; x < fw; x++) { int s = (y * sw + x) * 4; if (px[s + 3] != 0) { int d = ((fy + y) * w + fx + x) * 4; back[d] = px[s]; back[d + 1] = px[s + 1]; back[d + 2] = px[s + 2]; back[d + 3] = px[s + 3]; } }
-                canvas.WritePixels(new Int32Rect(0, 0, w, h), back, w * 4, 0); FramesShown++;
-                frame = (frame + 1) % dec.Frames.Count;
-                timer.Interval = TimeSpan.FromMilliseconds(Math.Max(16, (delay < 20 ? 100 : delay) / speed)); if (!paused) timer.Start();
+                int delay = gif.Next();
+                canvas.WritePixels(new Int32Rect(0, 0, gif.W, gif.H), gif.Back, gif.W * 4, 0); FramesShown++;
+                timer.Interval = TimeSpan.FromMilliseconds(Math.Max(16, delay / speed)); if (!paused) timer.Start();
             }
             catch (Exception) { timer.Stop(); dec = null; Error = "This GIF has a damaged frame, so it stopped there."; }
         }
         bool paused;
-        public void Pause(bool p) { paused = p; Live.Pause(p); if (dec == null) return; if (p) timer.Stop(); else timer.Start(); }
+        public void Pause(bool p) { paused = p; Moving.Pause(p); Live.Pause(p); if (dec == null) return; if (p) timer.Stop(); else timer.Start(); }
     }
 }

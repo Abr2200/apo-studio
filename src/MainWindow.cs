@@ -32,7 +32,7 @@ namespace ApoStudio
             I = this; S = s; Title = "APO Studio"; Width = s.W; Height = s.H; MinWidth = 760; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterScreen; if (s.Maximized) WindowState = WindowState.Maximized;
             UseLayoutRounding = true; SnapsToDevicePixels = true; AllowDrop = true; this.Res(BackgroundProperty, "Window").Res(ForegroundProperty, "Text").Res(FontFamilyProperty, "Font"); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             try { Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location).Handle, Int32Rect.Empty, null); } catch (ArgumentException) { }
-            LoadDevices(); root.Children.Add(Back); root.Children.Add(shell); Content = root;
+            LoadDevices(); root.Children.Add(Back); root.Children.Add(shell); shell.Menu(PageMenu); Content = root;
             FrameworkElement m = MenuBar(), t = ToolBar(); DockPanel.SetDock(m, Dock.Top); DockPanel.SetDock(t, Dock.Top); shell.Children.Add(m); shell.Children.Add(t); shell.Children.Add(page); BuildEq(); pages[0] = eq;
             toastT.Interval = TimeSpan.FromSeconds(6); toastT.Tick += delegate { toastT.Stop(); toast.Text = ""; }; setT.Interval = TimeSpan.FromMilliseconds(300); setT.Tick += delegate { FlushSettings(); }; saveT.Interval = TimeSpan.FromMilliseconds(120); saveT.Tick += delegate { saveT.Stop(); AutoSave(); };
             measT.Interval = TimeSpan.FromMilliseconds(450); measT.Tick += delegate { measT.Stop(); RunMeasure(); }; calcT.Interval = TimeSpan.FromMilliseconds(25); calcT.Tick += delegate { calcT.Stop(); Calc(); };
@@ -76,7 +76,7 @@ namespace ApoStudio
         FrameworkElement MenuBar()
         {
             DockPanel d = new DockPanel(); d.Margin(6, 4, 8, 4); StackPanel left = topTabs = Ui.H(); string[] n = pageNames, icon = { "\uE9E9", "\uE767", "\uE713", "\uE8D6", "\uE74C" }; List<UIElement> icons = new List<UIElement>();
-            foreach (int i in Order) { int k = i; Tgl t = new Tgl(); TextBlock g = Ui.Glyph(icon[i], 14); g.Margin = new Thickness(0, 0, 7, 0); icons.Add(g); t.Content = Ui.H(g, Ui.Text(n[i])); t.Named(n[i]); t.Uid = n[i]; t.SetResourceReference(StyleProperty, "PageTab"); t.Toggled += delegate { Go(k); }; pageTabs[i] = t; left.Children.Add(t); }
+            foreach (int i in Order) { int k = i; Tgl t = new Tgl(); TextBlock g = Ui.Glyph(icon[i], 14); g.Margin = new Thickness(0, 0, 7, 0); icons.Add(g); t.Content = Ui.H(g, Ui.Text(n[i])); t.Named(n[i]); t.Uid = n[i]; t.SetResourceReference(StyleProperty, "PageTab"); t.Toggled += delegate { Go(k); }; pageTabs[i] = t; t.Menu(q => TabMenu(q, k)); left.Children.Add(t); }
             TopOrder(); DockPanel.SetDock(left, Dock.Left); d.Children.Add(left); d.SizeChanged += delegate { foreach (UIElement g in icons) g.Visibility = d.ActualWidth < 860 ? Visibility.Collapsed : Visibility.Visible; };
             // one menu instead of a second row of words next to the pages
             Menu m = new Menu(); m.VerticalAlignment = VerticalAlignment.Center; TextBlock bars = Ui.Glyph("\uE700", 14); bars.Margin = new Thickness(0, 0, 7, 0); MenuItem top = new MenuItem { Header = Ui.H(bars, new AccessText { Text = "_Menu", VerticalAlignment = VerticalAlignment.Center }) }; top.Named("Menu"); m.Items.Add(top);
@@ -197,7 +197,7 @@ namespace ApoStudio
         {
             tabs.Children.Clear(); foreach (ConfigDoc x in Docs)
             {
-                ConfigDoc d = x; Tgl t = new Tgl(); t.SetResourceReference(StyleProperty, "PageTab"); t.IsChecked = d == Cur; t.Padding = new Thickness(11, 4, 5, 4); Button c = Ui.Icon("\uE8BB", "Close " + d.Name, () => CloseDoc(d), 8); c.MinHeight = 20; c.Padding = new Thickness(5, 3, 5, 3); c.Margin(5, 0, 0, 0); t.Content = Ui.H(Ui.Text(d.Name + (d.Dirty ? " •" : "")), c); t.Named(d.Name); t.Toggled += delegate { Select(d); }; t.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) CloseDoc(d); }; tabs.Children.Add(t); if (d == Cur) Dispatcher.BeginInvoke((Action)t.BringIntoView, DispatcherPriority.Background);
+                ConfigDoc d = x; Tgl t = new Tgl(); t.SetResourceReference(StyleProperty, "PageTab"); t.IsChecked = d == Cur; t.Padding = new Thickness(11, 4, 5, 4); Button c = Ui.Icon("\uE8BB", "Close " + d.Name, () => CloseDoc(d), 8); c.MinHeight = 20; c.Padding = new Thickness(5, 3, 5, 3); c.Margin(5, 0, 0, 0); t.Content = Ui.H(Ui.Text(d.Name + (d.Dirty ? " •" : "")), c); t.Named(d.Name); t.Toggled += delegate { Select(d); }; t.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) CloseDoc(d); }; t.Menu(m => DocMenu(m, d)); tabs.Children.Add(t); if (d == Cur) Dispatcher.BeginInvoke((Action)t.BringIntoView, DispatcherPriority.Background);
             }
         }
         void New() { ConfigDoc d = new ConfigDoc(); d.FinalNewLine = true; Attach(d); Select(d); if (Ready) Go(0); }

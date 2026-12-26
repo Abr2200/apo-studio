@@ -196,7 +196,7 @@ namespace ApoStudio
             List<ConfigLine> all = ToolsFile.Sets(w); if (all.Count < 2) return null; WrapPanel p = new WrapPanel(); foreach (IGrouping<string, ConfigLine> x in all.GroupBy(l => l.Args, StringComparer.OrdinalIgnoreCase))
             {
                 string file = x.Key, id = "set:" + file, name = ToolsFile.Label(file); bool on = x.Any(l => l.Enabled); Button b = Ui.Btn("", () => w.Hot.Do(id), on ? "Primary" : null), k = null; b.Content = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis }; b.ToolTip = name; b.Named("Use " + name); b.Width = 176; b.Height = 34;
-                k = Ui.Btn(!w.S.Hot.ContainsKey(id) ? "Key" : w.Hot.Failed.Contains(id) ? "Key in use" : w.Hot.Label(id), () => { if (w.S.Hot.ContainsKey(id)) { w.Hot.Set(id, null); Redraw(); } else w.Hot.Pick(k, id, Redraw); }); k.ToolTip = w.S.Hot.ContainsKey(id) ? "Click to remove this key" : "Set a key for this preset"; k.Named("Key for " + name); k.Height = 34; p.Children.Add(Ui.H(b, k.Margin(4, 0, 0, 0)).Margin(0, 0, 14, 8));
+                k = Ui.Btn(!w.S.Hot.ContainsKey(id) ? "Key" : w.Hot.Failed.Contains(id) ? "Key in use" : w.Hot.Label(id), () => { if (w.S.Hot.ContainsKey(id)) { w.Hot.Set(id, null); Redraw(); } else w.Hot.Pick(k, id, Redraw); }); k.ToolTip = w.S.Hot.ContainsKey(id) ? "Click to remove this key" : "Set a key for this preset"; k.Named("Key for " + name); k.Keys(w, id, Redraw); k.Height = 34; p.Children.Add(Ui.H(b, k.Margin(4, 0, 0, 0)).Margin(0, 0, 14, 8));
             }
             return Ui.Card("My presets", "The files your config.txt includes. Click one to use it and turn the others off. Each can have its own key.", p);
         }
@@ -218,6 +218,7 @@ namespace ApoStudio
             Action store = () => { a.Eq = v.Pts.Select(p => p[1]).ToList(); ch(); };
             ComboBox c = Ui.Combo(names, names.Contains(a.EqName) ? a.EqName : "Custom", o => { a.EqName = (string)o; double[] g; if (quiet || !Fx.Eq.TryGetValue(a.EqName, out g)) return; for (int i = 0; i < 10; i++) v.Pts[i][1] = g[i]; v.Range(); v.InvalidateVisual(); store(); }); c.Width = 170; c.Named("Equalizer preset");
             v.Edited += () => { quiet = true; c.SelectedItem = "Custom"; quiet = false; store(); };
+            v.Menu(m => { m.Add("Make it flat", () => c.SelectedItem = "Flat"); MenuItem sets = m.Add("Presets", null); foreach (KeyValuePair<string, string[]> h in Fx.EqGroups) { MenuItem g = sets.Add(h.Key, null); foreach (string n in h.Value) { string q = n; g.Add(q, () => c.SelectedItem = q, a.EqName == q); } } });
             return Ui.V(Ui.W(Ui.Text("Equalizer", "Text", 13, true).Margin(0, 0, 14, 0), c, Ui.Text("Drag the points to make your own", "Muted").Margin(12, 0, 0, 0)), v.Margin(0, 8, 0, 0));
         }
         static FrameworkElement row(string t, FrameworkElement e) { DockPanel d = new DockPanel(); TextBlock l = Ui.Text(t); l.Width = 104; DockPanel.SetDock(l, Dock.Left); d.Children.Add(l); d.Children.Add(e); e.Named(t); return d.Margin(0, 3, 0, 3); }
