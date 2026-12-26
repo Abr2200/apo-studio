@@ -178,7 +178,7 @@ namespace ApoStudio
     {
         public List<double[]> Pts = new List<double[]>(); public bool Custom; public event Action Edited; int hot = -1, drag = -1; Point mouse;
         public GraphicEqView() { Height = 190; FMin = 18; Focusable = true; this.Named("Graphic EQ. Drag points up or down."); Range(); }
-        public void Range() { double m = Pts.Count == 0 ? 0 : Pts.Max(p => Math.Abs(p[1])); YMax = Math.Min(200, Math.Max(15, Math.Ceiling(m / 5) * 5 + (m > 15 ? 5 : 0))); YMin = -YMax; }
+        public double Least = 15; public void Range() { double m = Pts.Count == 0 ? 0 : Pts.Max(p => Math.Abs(p[1])); YMax = Math.Min(200, Math.Max(Least, Math.Ceiling(m / 5) * 5 + (m > 15 ? 5 : 0))); YMin = -YMax; }
         protected override void OnRender(DrawingContext d)
         {
             GridLines(d); if (Pts.Count == 0) return; if (hot >= Pts.Count) hot = -1; StreamGeometry g = new StreamGeometry();

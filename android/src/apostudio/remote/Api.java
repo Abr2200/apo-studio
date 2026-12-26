@@ -32,12 +32,15 @@ final class Api {
         } catch (NumberFormatException e) { return null; }
     }
 
-    static Reply call(String host, String method, String path, String token, String body, int wait) throws IOException {
+    static Reply call(String host, String method, String path, String token, String body, int wait) throws IOException { int[] code = new int[1]; byte[] b = bytes(host, method, path, token, body, wait, code); return new Reply(code[0], new String(b, "UTF-8")); }
+    /** The picture of a sound, or null. */
+    static byte[] picture(String host, String token, String id) throws IOException { if (!id.matches("[A-Za-z0-9_-]{1,64}")) return null; int[] code = new int[1]; byte[] b = bytes(host, "GET", "/pic/" + id, token, null, 3000, code); return code[0] == 200 && b.length > 0 ? b : null; }
+    private static byte[] bytes(String host, String method, String path, String token, String body, int wait, int[] got) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + path).openConnection();
         try {
             c.setConnectTimeout(wait); c.setReadTimeout(Math.max(wait, 1000) * 2); c.setInstanceFollowRedirects(false); c.setUseCaches(false); c.setRequestMethod(method); if (token != null && !token.isEmpty()) c.setRequestProperty("X-Token", token);
             if (body != null) { byte[] b = body.getBytes("UTF-8"); c.setDoOutput(true); c.setFixedLengthStreamingMode(b.length); c.getOutputStream().write(b); }
-            int code = c.getResponseCode(); InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n; if (in != null) while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 5000000) throw new IOException("too long"); } return new Reply(code, o.toString("UTF-8"));
+            int code = c.getResponseCode(); InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n; if (in != null) while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 5000000) throw new IOException("too long"); } got[0] = code; return o.toByteArray();
         } finally { c.disconnect(); }
     }
 

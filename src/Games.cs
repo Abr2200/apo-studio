@@ -43,7 +43,7 @@ namespace ApoStudio
         /// Your mic choices stay as they are: a profile never starts sending an app to friends, and never turns packing on.
         void Use(Profile p)
         {
-            Settings s = w.S; AudioTools a = p.Audio.Copy(); a.Packing = s.Audio.Packing; a.PackKeys = s.Audio.PackKeys; s.Audio = a; Dictionary<string, AppMix> apps = p.Apps.ToDictionary(x => x.Key, x => x.Value.Copy()); foreach (KeyValuePair<string, AppMix> x in s.Apps.Where(x => x.Value.Mic)) { AppMix m; if (!apps.TryGetValue(x.Key, out m)) apps[x.Key] = m = new AppMix { MicVol = x.Value.MicVol }; m.Mic = true; } foreach (KeyValuePair<string, AppMix> x in apps) x.Value.Mic = s.Apps.ContainsKey(x.Key) && s.Apps[x.Key].Mic; s.Apps = apps;
+            Settings s = w.S; AudioTools a = p.Audio.Copy().KeepMic(s.Audio); s.Audio = a; Dictionary<string, AppMix> apps = p.Apps.ToDictionary(x => x.Key, x => x.Value.Copy()); foreach (KeyValuePair<string, AppMix> x in s.Apps.Where(x => x.Value.Mic)) { AppMix m; if (!apps.TryGetValue(x.Key, out m)) apps[x.Key] = m = new AppMix { MicVol = x.Value.MicVol }; m.Mic = true; } foreach (KeyValuePair<string, AppMix> x in apps) x.Value.Mic = s.Apps.ContainsKey(x.Key) && s.Apps[x.Key].Mic; s.Apps = apps;
             s.Hot = p.Hot.Where(x => !x.Key.StartsWith("clip:") || s.Clips.Any(c => "clip:" + c.Id == x.Key)).ToDictionary(x => x.Key, x => x.Value); vol.Clear(); mute.Clear(); foreach (KeyValuePair<string, double> x in p.Vol) vol[x.Key] = x.Value; foreach (KeyValuePair<string, bool> x in p.Mutes) mute[x.Key] = x.Value;
             if (Directory.Exists(Env.ConfigDir)) w.AudioTab().Commit(); w.AudioTab().Redraw(); if (w.Hot != null) w.Hot.Register(); w.MixChanged(); Late(); w.MixRedraw(); w.BoardRedraw();
         }

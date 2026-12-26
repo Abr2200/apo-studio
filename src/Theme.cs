@@ -38,7 +38,8 @@ namespace ApoStudio
         public string Name = "Classic dark", Bg = "#202020", Panel = "#2A2A2A", RowTop = "#454545", RowBottom = "#323232", Text = "#F2F2F2", Muted = "#A0A0A0", Accent = "#4CC2FF",
             Border = "#5A5A5A", Button = "#484848", Input = "#1C1C1C", CurveHigh = "#FF2020", CurveLow = "#3E9BFF", CurveLine = "#FFFFFF", GridLine = "#555555", Font = "Segoe UI";
         public double Corner = 4, Opacity = 1, Scale = 1;
-        public string Image = "", Fit = "Fill"; public double ImageOpacity = 0.6, Blur = 0, GifSpeed = 1; public bool PauseUnfocused = true; public string Live = "None"; public double LiveStrength = 70; public bool LiveSound = true;
+        public string Image = "", Fit = "Fill"; public double ImageOpacity = 0.6, Blur = 0, GifSpeed = 1; public bool PauseUnfocused = true; public string Live = "None", Glass = "Off"; public double Tint = 40; public static readonly string[] Glasses = { "Off", "Clear", "Frosted" }; // Glass: the desktop shows through the window; Tint is how much color lies over it
+        public double LiveStrength = 70; public bool LiveSound = true;
         public ThemeData Clone() { return (ThemeData)MemberwiseClone(); }
 
         static ThemeData T(string n, string bg, string panel, string r1, string r2, string text, string muted, string acc, string border, string btn, string input, string hi, string lo, string line, string grid)
@@ -53,7 +54,20 @@ namespace ApoStudio
             T("Crimson","#170A0D","#211014","#3A1A21","#2A1218","#FFE9EC","#C3949C","#FF4D67","#5C2A34","#4A212A","#120709","#FF2E4C","#B04A8A","#FFE1E6","#43202A"),
             T("Forest","#0E1712","#14201A","#22362B","#1A2A21","#E8F5EC","#93B3A0","#5BD68A","#345241","#294436","#0B120E","#FF7A4D","#3FAF74","#E3F7EA","#284034"),
             T("Grape","#150F22","#1D1530","#33254F","#271C3D","#F1EAFF","#A998CC","#B78CFF","#4A3870","#3D2D5E","#100B1A","#FF5FA2","#7C5CE0","#F0E6FF","#3A2C5A"),
-            T("Sunset","#1D1410","#291B15","#472D21","#352118","#FFF0E4","#CBA48E","#FF9248","#66402D","#573725","#160F0B","#FF5A36","#D9A23C","#FFEBDA","#4A3022") };
+            T("Sunset","#1D1410","#291B15","#472D21","#352118","#FFF0E4","#CBA48E","#FF9248","#66402D","#573725","#160F0B","#FF5A36","#D9A23C","#FFEBDA","#4A3022"),
+            See("Clear glass","Clear",38,0.42,T("","#0E141C","#10161F","#2A3645","#1A2430","#FFFFFF","#D3DCE6","#7FD4FF","#C8DCEE","#3C4D60","#0A0F15","#FF5A6E","#58AEFF","#FFFFFF","#8FA3B5")),
+            See("Frosted glass","Frosted",45,0.45,T("","#141A24","#161D28","#303C4E","#1F2937","#FFFFFF","#C9D3DF","#8AB8FF","#B9CBE0","#42526A","#0C1119","#FF6078","#6BA6FF","#FFFFFF","#7F92A8")),
+            See("Ice glass","Frosted",55,0.6,T("","#EAF2FA","#F7FBFF","#FFFFFF","#E4EEF8","#0E1A26","#3F5164","#0A63B0","#8CA6BE","#FFFFFF","#FFFFFF","#D42A3A","#2E7FD6","#14212E","#A9BED2")),
+            See("Smoke glass","Clear",62,0.55,T("","#000000","#0B0B0B","#1E1E1E","#121212","#FFFFFF","#C4C4C4","#FFFFFF","#8A8A8A","#343434","#050505","#FF4B4B","#9A9A9A","#FFFFFF","#6A6A6A")),
+            T("Ocean","#071A20","#0B242C","#14404C","#0E303A","#E3FAFF","#8DBAC4","#35D0E0","#24606E","#1A4C59","#05141A","#FF7D5C","#2BA5C8","#DDF8FF","#1C4A56"),
+            T("Neon","#0B0714","#130C21","#23153D","#190F2D","#F6EEFF","#A897C9","#FF3DCB","#3E2670","#2C1A50","#070410","#FF3DCB","#27E1FF","#FFFFFF","#33205C"),
+            T("Arctic","#262D3A","#2E3644","#3F4A5C","#353F4F","#ECF1F8","#A9B6C8","#8CC8DA","#55637A","#46536A","#212733","#D8707C","#7FA6CE","#ECF1F8","#4A576C"),
+            T("Mocha","#1C1613","#261E1A","#403129","#30251F","#F7EDE4","#BCA595","#D9A877","#5A463A","#4A392F","#15100D","#E8705A","#B98D5E","#F7EDE4","#443429"),
+            T("Gold","#12100A","#1B180F","#332C19","#252012","#FFF8E3","#BDB08A","#F2C14E","#574A26","#433920","#0D0B06","#FF6B3D","#C9A03C","#FFF8E3","#3C341D"),
+            T("Matrix","#030A05","#071209","#0F2716","#0A1B0F","#CFFFDB","#74B587","#2BFF6A","#1C5230","#143A22","#020603","#B6FF3D","#1FB856","#CFFFDB","#164026"),
+            T("Rose","#FFF3F5","#FFFAFB","#FFFFFF","#FBE3E8","#33141C","#80515E","#C22255","#E2B5C0","#FFFFFF","#FFFFFF","#D8264A","#A4568C","#33141C","#EBC8D0"),
+            T("Lavender","#F4F1FC","#FBFAFF","#FFFFFF","#E8E2F8","#211A38","#655C85","#6A3FD0","#C5BBE2","#FFFFFF","#FFFFFF","#D43B72","#6F6BD8","#211A38","#D5CDEC") };
+        static ThemeData See(string name, string glass, double tint, double panel, ThemeData t) { t.Name = name; t.Glass = glass; t.Tint = tint; t.Opacity = panel; t.Corner = 10; return t; }
     }
 
     public class AudioTools
@@ -61,7 +75,11 @@ namespace ApoStudio
         public bool On, Mono, Swap, AutoHeadroom = true;
         public string Device = "";  // guid, "" = every device
         public List<double> Eq = new List<double>(); public string EqName = "Flat", Voice = "None", Reverb = "Off";
-        public double ReverbAmount = 30, EchoTime = 300, EchoAmount = 35, EchoRepeat = 35, GateDb = -45, Push = 0, Chorus, PackPower = 70, PackOff = 0; // PackOff: seconds until packing turns itself off, 0 = never
+        public double ReverbAmount = 30, EchoTime = 300, EchoAmount = 35, EchoRepeat = 35, GateDb = -45, Push = 0, Chorus, PackPower = 70, PackOff = 0, MicGain, MicCut, MicClear, MicGateDb = -50, EqPower = 100, NoiseAt = 100, MicNoiseAt = 100; public bool MicNoise, MicGate; // PackOff: seconds until packing turns itself off, 0 = never
+        /// The mic check chose something for the mic.
+        public bool Fixed() { return MicGain != 0 || MicCut > 0 || MicClear != 0 || MicNoise || MicGate; }
+        /// What belongs to the mic and stays when a game, a pack or Reset changes the other sound settings.
+        public AudioTools KeepMic(AudioTools o) { Packing = o.Packing; PackKeys = o.PackKeys; MicGain = o.MicGain; MicCut = o.MicCut; MicClear = o.MicClear; MicGateDb = o.MicGateDb; MicNoise = o.MicNoise; MicNoiseAt = o.MicNoiseAt; MicGate = o.MicGate; return this; }
         public AudioTools Copy() { AudioTools c = (AudioTools)MemberwiseClone(); c.Eq = new List<double>(Eq); return c; }
         public bool Echo, Crossfeed, Noise, Gate, Limiter, AfterRows, Packing, PackKeys; // PackKeys: a packing hotkey is set, so the mic file stays linked
         public double Preamp, Bass, Mid, Treble, Clarity, LowCut, HighCut, Balance, Width = 100, DelayL, DelayR;
@@ -69,6 +87,7 @@ namespace ApoStudio
 
     public class Settings
     {
+        public bool VoxOn, VoxHold = true, BoardQueue, SongShuffle, SongPop; public List<string> Songs = new List<string>(); public double SongVol = 70, SongAt; // voice changer, sound queue and my songs
         public bool Simple = true, InstallAsked, MusicOnly, PhoneKeep; public List<string> PhoneKeys = new List<string>(); public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
         public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools();
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayMin, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
@@ -92,22 +111,22 @@ namespace ApoStudio
             T d = new T(); if (o == null) return d; foreach (FieldInfo f in typeof(T).GetFields(BindingFlags.Public | BindingFlags.Instance)) { object v = f.GetValue(o); if (v == null || (v is double && (double.IsNaN((double)v) || Math.Abs((double)v) > 1e6))) f.SetValue(o, f.GetValue(d)); } return o;
         }
         static double In(double v, double a, double b) { return Num.Clamp(v, a, b); }
-        public static ThemeData Repair(ThemeData t) { t = Fill(t); t.Corner = In(t.Corner, 0, 16); t.Blur = In(t.Blur, 0, 40); t.Opacity = In(t.Opacity, 0.15, 1); t.Scale = In(t.Scale, 0.8, 1.6); t.LiveStrength = In(t.LiveStrength, 5, 100); return t; }
+        public static ThemeData Repair(ThemeData t) { t = Fill(t); t.Corner = In(t.Corner, 0, 16); t.Blur = In(t.Blur, 0, 40); t.Opacity = In(t.Opacity, 0.15, 1); t.Scale = In(t.Scale, 0.8, 1.6); t.LiveStrength = In(t.LiveStrength, 5, 100); t.Tint = In(t.Tint, 0, 100); if (!ThemeData.Glasses.Contains(t.Glass)) t.Glass = "Off"; return t; }
         static Dictionary<string, AppMix> Repair(Dictionary<string, AppMix> d)
         {
             // Mic is cleared: never start sending an app to friends by itself.
-            d = d.Where(x => x.Value != null).ToDictionary(x => x.Key, x => Fill(x.Value)); foreach (AppMix m in d.Values) { m.Mic = false; m.Bass = In(m.Bass, -15, 15); m.Mid = In(m.Mid, -15, 15); m.Clear = In(m.Clear, -15, 15); m.Treble = In(m.Treble, -15, 15); m.MicVol = In(m.MicVol, 0, 100); } return d;
+            d = d.Where(x => x.Value != null).ToDictionary(x => x.Key, x => Fill(x.Value)); foreach (AppMix m in d.Values) { m.Mic = false; m.Bass = In(m.Bass, -30, 30); m.Mid = In(m.Mid, -30, 30); m.Clear = In(m.Clear, -30, 30); m.Treble = In(m.Treble, -30, 30); m.MicVol = In(m.MicVol, 0, 100); } return d;
         }
         static Dictionary<string, string> Repair(Dictionary<string, string> d) { return d.Where(x => Combo.Parse(x.Value) != null).ToDictionary(x => x.Key, x => x.Value); }
         static Profile Repair(Profile p) { p = Fill(p); p.Exe = p.Exe.ToLowerInvariant(); p.Audio = Repair(p.Audio); p.Audio.Packing = false; p.Apps = Repair(p.Apps); p.Hot = Repair(p.Hot); p.Vol = p.Vol.ToDictionary(x => x.Key, x => double.IsNaN(x.Value) ? 1 : In(x.Value, 0, 1)); return p; }
         public static AudioTools Repair(AudioTools a)
         {
-            a = Fill(a); a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 20); a.Bass = In(a.Bass, -15, 15); a.Mid = In(a.Mid, -15, 15); a.Clarity = In(a.Clarity, -15, 15); a.Treble = In(a.Treble, -15, 15); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100); a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); return a;
+            a = Fill(a); a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 20); a.EqPower = In(a.EqPower, 0, 300); a.Bass = In(a.Bass, -30, 30); a.Mid = In(a.Mid, -30, 30); a.Clarity = In(a.Clarity, -30, 30); a.Treble = In(a.Treble, -30, 30); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100); a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.NoiseAt = In(a.NoiseAt, 0, 100); a.MicNoiseAt = In(a.MicNoiseAt, 0, 100); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); a.MicGain = In(a.MicGain, -20, 20); a.MicCut = In(a.MicCut, 0, 200); a.MicClear = In(a.MicClear, -10, 10); a.MicGateDb = In(a.MicGateDb, -80, -10); return a;
         }
         public static Settings Repair(Settings s)
         {
             s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); s.BoardVol = In(s.BoardVol, 0, 100); s.BoardHearVol = In(s.BoardHearVol, 0, 100);
-            s.PhoneKeys = s.PhoneKeys.Where(x => x != null && x.Length == 64).Distinct().Take(20).ToList(); s.Unfolded = s.Unfolded.Where(x => x != null).Distinct().Take(100).ToList(); s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) { c.Volume = In(c.Volume, 0, 200); c.Start = In(c.Start, 0, 3600); c.End = In(c.End, 0, 3600); c.FadeIn = In(c.FadeIn, 0, 60); c.FadeOut = In(c.FadeOut, 0, 60); } s.Folders = s.Folders.Where(x => !string.IsNullOrWhiteSpace(x)).Concat(s.Clips.Select(x => x.Folder).Where(x => x != "")).Distinct().ToList(); if (!s.Folders.Contains(s.Folder)) s.Folder = ""; s.SayRate = In(s.SayRate, -10, 10); s.ClipSec = s.ClipSec < 23 ? 15 : s.ClipSec > 45 ? 60 : 30; s.DuckDepth = In(s.DuckDepth, 10, 100); s.DuckAt = In(s.DuckAt, -70, -10); s.GateAmt = In(s.GateAmt, 0, 10); s.FpsSize = In(s.FpsSize, 10, 48);
+            s.PhoneKeys = s.PhoneKeys.Where(x => x != null && x.Length == 64).Distinct().Take(20).ToList(); s.Unfolded = s.Unfolded.Where(x => x != null).Distinct().Take(100).ToList(); s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) { c.Volume = In(c.Volume, 0, 200); c.Start = In(c.Start, 0, 3600); c.End = In(c.End, 0, 3600); c.FadeIn = In(c.FadeIn, 0, 60); c.FadeOut = In(c.FadeOut, 0, 60); if (!Looks.IsColor(c.Color)) c.Color = ""; if (!Looks.IsPicture(c.Picture)) c.Picture = ""; } s.Songs = s.Songs.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Take(BoardPage.MaxSongs).ToList(); s.SongVol = In(s.SongVol, 0, 100); s.SongAt = Math.Floor(In(s.SongAt, 0, Math.Max(0, s.Songs.Count - 1))); s.Folders = s.Folders.Where(x => !string.IsNullOrWhiteSpace(x)).Concat(s.Clips.Select(x => x.Folder).Where(x => x != "")).Distinct().ToList(); if (!s.Folders.Contains(s.Folder)) s.Folder = ""; s.SayRate = In(s.SayRate, -10, 10); s.ClipSec = s.ClipSec < 23 ? 15 : s.ClipSec > 45 ? 60 : 30; s.DuckDepth = In(s.DuckDepth, 10, 100); s.DuckAt = In(s.DuckAt, -70, -10); s.GateAmt = In(s.GateAmt, 0, 10); s.FpsSize = In(s.FpsSize, 10, 48);
             s.Apps = Repair(s.Apps); s.Hot = Repair(s.Hot); return s;
         }
         /// Written beside the old file and then swapped in, so a crash or power cut cannot leave half a file.
@@ -127,16 +146,29 @@ namespace ApoStudio
 
         public static void Apply(ThemeData t)
         {
-            ResourceDictionary r = Application.Current.Resources; double o = Num.Clamp(t.Opacity, 0.15, 1);
+            ResourceDictionary r = Application.Current.Resources; double o = Num.Clamp(t.Opacity, 0.15, 1); bool glass = t.Glass != "Off" && GlassWorks; double thin = glass ? 0.55 : 1;
             Color text = Col(t.Text, Colors.White), btn = Col(t.Button, Colors.Gray), acc = Col(t.Accent, Colors.DodgerBlue), r1 = Col(t.RowTop, Colors.Gray), r2 = Col(t.RowBottom, Colors.Gray), inp = Col(t.Input, Colors.Black), panel = Col(t.Panel, Colors.Black);
-            r["Bg"] = B(Col(t.Bg, Colors.Black), 1); r["Panel"] = B(panel, o); r["Solid"] = B(panel, 1); r["Text"] = B(text, 1); r["Muted"] = B(Col(t.Muted, Colors.Gray), 1); r["Accent"] = B(acc, 1);
-            r["AccentText"] = B(Lum(acc) > 0.55 ? Colors.Black : Colors.White, 1); r["AccentSoft"] = B(acc, 0.22); r["Line"] = B(Col(t.Border, Colors.Gray), 1); r["Btn"] = B(btn, 1); r["BtnHover"] = B(Mix(btn, text, 0.14), 1); r["BtnDown"] = B(Mix(btn, text, 0.26), 1);
+            r["Bg"] = B(Col(t.Bg, Colors.Black), 1); r["Window"] = B(Col(t.Bg, Colors.Black), glass ? Math.Max(0.01, Num.Clamp(t.Tint, 0, 100) / 100) : 1); r["Panel"] = B(panel, o); r["Solid"] = B(panel, 1); r["Text"] = B(text, 1); r["Muted"] = B(Col(t.Muted, Colors.Gray), 1); r["Accent"] = B(acc, 1);
+            r["AccentText"] = B(Lum(acc) > 0.55 ? Colors.Black : Colors.White, 1); r["AccentSoft"] = B(acc, 0.22); r["Line"] = B(Col(t.Border, Colors.Gray), glass ? 0.45 : 1); r["Btn"] = B(btn, thin); r["BtnHover"] = B(Mix(btn, text, 0.14), glass ? 0.75 : 1); r["BtnDown"] = B(Mix(btn, text, 0.26), glass ? 0.85 : 1);
             r["Input"] = B(inp, Math.Min(1, o + 0.25)); r["InputSolid"] = B(inp, 1); r["CurveHigh"] = B(Col(t.CurveHigh, Colors.Red), 0.85); r["CurveLow"] = B(Col(t.CurveLow, Colors.Blue), 0.6); r["CurveLine"] = B(Col(t.CurveLine, Colors.White), 1); r["GridLine"] = B(Col(t.GridLine, Colors.Gray), 1);
             r["Warn"] = B(Lum(panel) > 0.5 ? Color.FromRgb(196, 43, 28) : Color.FromRgb(255, 122, 110), 1); r["Good"] = B(Lum(panel) > 0.5 ? Color.FromRgb(15, 123, 15) : Color.FromRgb(108, 203, 95), 1);
             LinearGradientBrush g = new LinearGradientBrush(Color.FromArgb((byte)(255 * o), r1.R, r1.G, r1.B), Color.FromArgb((byte)(255 * o), r2.R, r2.G, r2.B), 90); g.Freeze(); r["Row"] = g;
             r["Corner"] = new CornerRadius(t.Corner); r["CornerSmall"] = new CornerRadius(Math.Min(t.Corner, 8)); r["Font"] = new FontFamily(t.Font + ", Segoe UI");
         }
 
+        /// Windows 10 and later can show the desktop through a window. High contrast needs solid colors.
+        public static bool GlassWorks { get { return !SystemParameters.HighContrast && Environment.OSVersion.Version >= new Version(6, 2); } }
+        [StructLayout(LayoutKind.Sequential)] struct Edges { public int l, r, t, b; } [StructLayout(LayoutKind.Sequential)] struct Behind { public int flags; public bool on; public IntPtr region; public bool max; }
+        [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref Edges e); [DllImport("dwmapi.dll")] static extern int DwmEnableBlurBehindWindow(IntPtr h, ref Behind b); [DllImport("gdi32")] static extern IntPtr CreateRectRgn(int a, int b, int c, int d); [DllImport("gdi32")] static extern bool DeleteObject(IntPtr h);
+        static string glassNow = "Off";
+        /// Lets the desktop show through the main window. Clear keeps it sharp; Frosted blurs it, which needs Windows 11 22H2 and looks clear on older versions.
+        public static void Glass(Window w, ThemeData t)
+        {
+            HwndSource src = PresentationSource.FromVisual(w) as HwndSource; if (src == null || src.CompositionTarget == null) return; string want = GlassWorks ? t.Glass : "Off"; if (want == glassNow) return; glassNow = want; bool on = want != "Off"; src.CompositionTarget.BackgroundColor = on ? Colors.Transparent : Colors.Black;
+            Edges e = new Edges(); if (want == "Frosted") e.l = e.r = e.t = e.b = -1; int kind = want == "Frosted" ? 3 : 1; bool blur = DwmSetWindowAttribute(src.Handle, 38, ref kind, 4) == 0; DwmExtendFrameIntoClientArea(src.Handle, ref e);
+            // An empty region means: use the transparency of every pixel, without blur.
+            Behind b = new Behind { flags = 1 | 2, on = on && (want == "Clear" || !blur), region = CreateRectRgn(0, 0, -1, -1) }; DwmEnableBlurBehindWindow(src.Handle, ref b); DeleteObject(b.region); w.InvalidateVisual();
+        }
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
         public static void TitleBar(Window w, ThemeData t)
         {

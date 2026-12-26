@@ -27,6 +27,12 @@ namespace ApoStudio
         public static bool Has(string dll) { return File.Exists(Path.Combine(Env.PluginDir, dll)); }
         // GVST stores each knob as 0..1; these are the inverse of what its panels display.
         public static string Gate(double db) { return "VSTPlugin: Library " + GateDll + " Thresh " + Num.F(Num.Clamp(-Math.Log10(-Math.Min(-1, db) / 100) / 2, 0, 1), 5) + " Fade 0.2 Attack 0.0666667"; }
+        /// Rows for the noise canceler. Below 100 % some of the original comes back, evenly in decibels: 50 % makes the noise 15 dB quieter. The channel numbers work for mono and stereo mics.
+        public static List<string> Noise(double amount)
+        {
+            string row = "VSTPlugin: Library " + NoiseDll, p = amount >= 99.5 ? null : Line.Blend(); if (p == null) return new List<string> { row }; string mix = "VSTPlugin: " + new VstSpec { Library = p, Rest = "Keep " + Num.F(Math.Pow(10, -30 * Num.Clamp(amount, 0, 100) / 100 / 20), 4) };
+            return new List<string> { "Copy: NR1=1", "If: outputChannelCount >= 2", "    Copy: NR2=2", "    Channel: 1 2", "    " + row, "    Channel: 2 NR2", "    " + mix, "Else:", "    Channel: 1", "    " + row, "EndIf:", "Channel: 1 NR1", mix, "Channel: all" };
+        }
         public static string Limit(double push) { return "VSTPlugin: Library " + LimitDll + " Gain " + Num.F(Num.Clamp(push / 24, 0, 1), 5) + " Ceiling 0.833333 Release 0.1"; } // ceiling -1 dB
         /// Very loud microphone: clean up, add bite where ears are most sensitive, then plain gain with no limiter. Whatever goes past the digital maximum is cut off flat, which is what makes it so loud. "Stage: capture" keeps it off speakers and headphones.
         public static List<string> Pack(double power)

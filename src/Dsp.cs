@@ -206,9 +206,9 @@ namespace ApoStudio
             return s.Select(x => (float)(x.Real / max)).ToArray();
         }
 
-        internal static string RunBench(string wavIn, string wavOut, AudioDevice dev)
+        internal static string RunBench(string wavIn, string wavOut, AudioDevice dev, int batch = 0)
         {
-            string args = "-v --nopause -i \"" + wavIn + "\" -o \"" + wavOut + "\"";
+            string args = "-v --nopause -i \"" + wavIn + "\" -o \"" + wavOut + "\"" + (batch > 0 ? " --batchsize " + batch : "");
             if (dev != null) args += " --devicename \"" + dev.Adapter + "\" --connectionname \"" + dev.Connection + "\" --guid \"" + dev.Guid + "\"";
             ProcessStartInfo si = new ProcessStartInfo(Path.Combine(Env.InstallDir, "Benchmark.exe"), args);
             si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = si.RedirectStandardError = true; si.WorkingDirectory = Env.InstallDir;
