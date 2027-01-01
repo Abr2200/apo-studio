@@ -23,7 +23,7 @@ A friendlier editor for [Equalizer APO](https://sourceforge.net/projects/equaliz
 
 ## Install
 
-1. Download the file, open it and choose **Install**. APO Studio then shows up when you type its name in the Start menu. You can also skip this and run it from any folder of your own.
+1. Download the file and open it. The first time, it installs itself and puts a shortcut on your desktop and in the Start menu. No administrator rights needed, and you can remove it under Windows Settings, Apps.
 2. Open it. Windows may show "Windows protected your PC", because the file isn't signed with a paid certificate. Choose **More info**, then **Run anyway** if you trust it, or build it yourself.
 3. For the equalizer and mic effects, install Equalizer APO and choose your devices in its setup.
 
