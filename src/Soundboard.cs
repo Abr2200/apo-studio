@@ -29,6 +29,15 @@ namespace ApoStudio
         static bool started; const int First = -3; public const int MaxSeconds = 600;
         static void Check(int hr, string file) { if (hr < 0) throw new InvalidDataException("Windows could not play " + Path.GetFileName(file) + "."); }
 
+        /// Surround to stereo. Voices are usually in the center, so just keeping the front left and right would lose them.
+        internal static void Fold(byte[] d, int len, int ch, Stream to)
+        {
+            int side = ch == 4 ? 2 : ch == 5 ? 3 : 4; byte[] o = new byte[len / (ch * 2) * 4]; int at = 0; for (int i = 0; i + ch * 2 <= len; i += ch * 2) for (int k = 0; k < 2; k++)
+                {
+                    double v = BitConverter.ToInt16(d, i + k * 2); if (ch != 4) v += 0.707 * BitConverter.ToInt16(d, i + 4); for (int q = side + k; q < ch; q += 2) v += 0.5 * BitConverter.ToInt16(d, i + q * 2); short r = (short)Math.Max(-32768, Math.Min(32767, v * 0.6)); o[at++] = (byte)r; o[at++] = (byte)(r >> 8);
+                }
+            to.Write(o, 0, at);
+        }
         public static Pcm Read(string file)
         {
             if (!File.Exists(file)) throw new FileNotFoundException("This sound file is missing: " + Path.GetFileName(file)); lock (typeof(Decoder)) if (!started) { Check(MFStartup(0x20070, 0), file); started = true; }
@@ -39,7 +48,7 @@ namespace ApoStudio
                 while (m.Length < max)
                 {
                     int act, fl; long time; ISample s; Check(r.Read(First, 0, out act, out fl, out time, out s), file); if ((fl & 0x20) != 0 && m.Length == 0) { Marshal.ReleaseComObject(got); got = null; Check(r.GetType(First, out got), file); Check(got.GetUINT32(ref chans, out ch), file); Check(got.GetUINT32(ref rate, out hz), file); keep = Math.Min(2, ch); max = (long)MaxSeconds * hz * keep * 2; } if (s != null) // some AAC files reveal their real speed only now
-                    { IBuffer b; Check(s.Contiguous(out b), file); IntPtr p; int cap, len; Check(b.Lock(out p, out cap, out len), file); byte[] d = new byte[len]; Marshal.Copy(p, d, 0, len); b.Unlock(); Marshal.ReleaseComObject(b); Marshal.ReleaseComObject(s); if (ch == keep) m.Write(d, 0, len); else for (int i = 0; i + ch * 2 <= len; i += ch * 2) m.Write(d, i, keep * 2); }
+                    { IBuffer b; Check(s.Contiguous(out b), file); IntPtr p; int cap, len; Check(b.Lock(out p, out cap, out len), file); byte[] d = new byte[len]; Marshal.Copy(p, d, 0, len); b.Unlock(); Marshal.ReleaseComObject(b); Marshal.ReleaseComObject(s); if (ch == keep) m.Write(d, 0, len); else Fold(d, len, ch, m); }
                     if ((fl & 3) != 0) break; // end or error
                 }
                 Pcm o = new Pcm { Data = m.ToArray(), Rate = hz, Ch = keep }; if (o.Data.Length == 0) throw new InvalidDataException(Path.GetFileName(file) + " has no sound in it."); o.Even = Evenness(o); return o;
@@ -103,7 +112,7 @@ namespace ApoStudio
         public static Task Start(string id, Func<Pcm> load, bool even, bool loop, params KeyValuePair<string, Func<double>>[] to)
         {
             Stop(id); Play p = new Play { Left = to.Length }; lock (now) now[id] = p; Ping();
-            return Task.Run(() =>
+            return Task.Factory.StartNew(() => // its own thread: it waits until the sound ends
             {
                 try
                 {
@@ -112,7 +121,7 @@ namespace ApoStudio
                 }
                 catch (Exception ex) { Fail(ex.Message); }
                 lock (now) { Play q; if (now.TryGetValue(id, out q) && q == p) now.Remove(id); } Ping();
-            });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
         public static bool Virtual(AudioDevice d) { string n = d.Name.ToLowerInvariant(); return n.Contains("voicemeeter") || n.Contains("cable") || n.Contains("virtual"); }

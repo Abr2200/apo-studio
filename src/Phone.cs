@@ -18,7 +18,7 @@ namespace ApoStudio
     /// A phone must send the PIN shown on the PC. Only addresses inside a home network are answered.
     public class Phone : IDisposable
     {
-        public const int First = 8377, Tries = 5, MaxHead = 8192, MaxBody = 512; TcpListener l; readonly object gate = new object(); readonly HashSet<string> tokens = new HashSet<string>(); int wrong, busy; volatile bool stop;
+        public const int First = 8377, Tries = 5, MaxHead = 8192, MaxBody = 512; TcpListener l; readonly object gate = new object(); readonly HashSet<string> tokens = new HashSet<string>(); int wrong; volatile bool stop;
         public string Pin { get; private set; } public int Port { get; private set; } public bool On { get { return l != null; } } public bool Locked { get { return wrong >= Tries; } } public int Phones { get { lock (gate) return tokens.Count; } } public event Action Changed; readonly Func<string> list; readonly Func<string, bool> press; readonly Func<string[]> colors;
         /// Phones that were let in before, kept as hashes only. Null = forget phones when the remote goes off.
         /// The picture of a sound, or null.
@@ -31,8 +31,12 @@ namespace ApoStudio
         public void Start(bool onlyHere)
         {
             Dispose(); stop = false; wrong = 0; lock (gate) tokens.Clear(); Pin = (BitConverter.ToUInt32(Random(4), 0) % 1000000).ToString("000000"); for (int p = First; ; p++) try { TcpListener t = new TcpListener(onlyHere ? IPAddress.Loopback : IPAddress.Any, p); t.Server.ExclusiveAddressUse = true; t.Start(20); l = t; Port = p; break; } catch (SocketException) { if (p >= First + 20) throw; }
-            TcpListener mine = l; Thread th = new Thread(() => { while (!stop) { TcpClient c; try { c = mine.AcceptTcpClient(); } catch (SocketException) { if (mine != l || stop) return; Thread.Sleep(50); continue; } catch (ObjectDisposedException) { return; } catch (InvalidOperationException) { return; } if (Interlocked.Increment(ref busy) > 16) { Interlocked.Decrement(ref busy); c.Close(); continue; } ThreadPool.QueueUserWorkItem(o => { try { Serve(c); } catch (Exception) { } finally { Interlocked.Decrement(ref busy); c.Close(); } }); } }); th.IsBackground = true; th.Start(); Ping();
+            TcpListener mine = l; Thread th = new Thread(() => { while (!stop) { TcpClient c; try { c = mine.AcceptTcpClient(); } catch (SocketException) { if (mine != l || stop) return; Thread.Sleep(50); continue; } catch (ObjectDisposedException) { return; } catch (InvalidOperationException) { return; } string from; try { from = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString(); } catch (Exception) { c.Close(); continue; } if (!Enter(from)) { c.Close(); continue; } /* not a pool thread: a slow phone must not hold up the rest of the app */ new Thread(() => { try { Serve(c); } catch (Exception) { } finally { Exit(from); c.Close(); } }) { IsBackground = true }.Start(); } }); th.IsBackground = true; th.Start(); Ping();
         }
+        readonly Dictionary<string, int> open = new Dictionary<string, int>();
+        /// At most 16 connections, and 8 from one device, so a single one cannot lock every phone out.
+        bool Enter(string from) { lock (open) { int n; open.TryGetValue(from, out n); if (n >= 8 || open.Values.Sum() >= 16) return false; open[from] = n + 1; return true; } }
+        void Exit(string from) { lock (open) { if (--open[from] <= 0) open.Remove(from); } }
         public void Dispose() { stop = true; TcpListener t = l; l = null; if (t != null) { t.Stop(); Ping(); } }
         /// Every phone has to type the PIN again.
         public void Drop() { lock (gate) tokens.Clear(); Ping(); }
@@ -96,7 +100,7 @@ show(false);if(q&&!t)pin(q[1]);else load();setInterval(load,2500);document.addEv
         /// Turned on with the app when the user chose that.
         public void RemoteAuto() { if (!S.PhoneKeep) return; Remote = Remote ?? MakeRemote(); try { Remote.Start(Env.TestConfig); } catch (SocketException) { } }
         double fakePc = 50;
-        double PcVolume(double? set) { if (Env.TestConfig) return set != null ? fakePc = set.Value : fakePc; try { AudioDevice d = Devices.FirstOrDefault(x => !x.Input && x.Default); if (d == null) return -1; Endpoint e = Audio.Open(d); if (set != null) e.Volume = (float)(set.Value / 100); return e.Volume * 100; } catch (System.Runtime.InteropServices.COMException) { return -1; } }
+        double PcVolume(double? set) { if (Env.TestConfig) return set != null ? fakePc = set.Value : fakePc; try { FreshDevices(); AudioDevice d = Devices.FirstOrDefault(x => !x.Input && x.Default); if (d == null) return -1; Endpoint e = Audio.Open(d); if (set != null) e.Volume = (float)(set.Value / 100); return e.Volume * 100; } catch (System.Runtime.InteropServices.COMException) { return -1; } }
         /// How far a volume goes on the phone, in percent. The same as on the PC.
         static int VolTop(string k) { return k == "board" || k == "songs" || k.StartsWith("mic:") ? 300 : k == "me" ? 200 : 100; }
         bool RemoteVolume(string id)

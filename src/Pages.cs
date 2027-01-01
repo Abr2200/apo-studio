@@ -98,7 +98,7 @@ namespace ApoStudio
         public static void WriteMic(AudioTools a)
         {
             bool loud = (a.Packing || Quick.Held) && !MicCheck.Busy; string f = Path.Combine(Env.ConfigDir, MicName), t = loud ? string.Join("\r\n", Fx.Pack(a.PackPower)) + "\r\n" : "# Packing mode is off.\r\n"; bool better = a.Fixed() && !MicCheck.Busy; if (better) t = string.Join("\r\n", MicCheck.Rows(a)) + "\r\n" + t; if (Checking) t += string.Join("\r\n", ApoSetup.Marker) + "\r\n"; bool has = File.Exists(f);
-            if ((loud || better || a.PackKeys || has) && (!has || File.ReadAllText(f) != t)) File.WriteAllText(f, t);
+            if (loud || better || a.PackKeys || has) Put(f, t);
         }
         /// Equalizer APO may be reading the file at that moment, so try a few times.
         static void Put(string file, string text) { for (int i = 0; ; i++) try { if (!File.Exists(file) || File.ReadAllText(file) != text) File.WriteAllText(file, text); return; } catch (IOException) { if (i >= 5) throw; System.Threading.Thread.Sleep(30); } }
@@ -129,7 +129,7 @@ namespace ApoStudio
 
     public partial class AudioPage : ScrollViewer
     {
-        readonly MainWindow w; readonly DispatcherTimer meter = new DispatcherTimer(DispatcherPriority.Background), write = new DispatcherTimer(); readonly StackPanel body = new StackPanel(); readonly List<Action> ticks = new List<Action>(); int n; StackPanel tools; bool active;
+        readonly MainWindow w; readonly DispatcherTimer meter = new DispatcherTimer(DispatcherPriority.Background), write = new DispatcherTimer(); readonly StackPanel body = new StackPanel(); readonly List<Action> ticks = new List<Action>(); int n; StackPanel tools; bool active; public StackPanel EffectsPart { get { return tools; } }
         public AudioPage(MainWindow w)
         {
             this.w = w; VerticalScrollBarVisibility = ScrollBarVisibility.Auto; Focusable = false; body.Margin = new Thickness(8, 0, 8, 8); body.MaxWidth = 1100; Content = body;
@@ -159,7 +159,7 @@ namespace ApoStudio
             b = Ui.Btn("", () => { a.Packing = !a.Packing; if (a.Packing && micVol > 15) { mic.Volume = 0.15f; micVol = 15; if (micSlider != null) micSlider.Show(15); } show(); w.Hot.PackTimer(); ch(); }); b.IsEnabled = Env.Installed || Env.TestConfig; b.Padding = new Thickness(22, 9, 22, 9); show(); packShow = show;
             sectMic = Ui.Wrap("Your own rows end inside a Device or If section, so packing mode only works there. Add a “Device: all” or “EndIf:” row at the end."); sectMic.Res(TextBlock.ForegroundProperty, "Warn");
             WrapPanel row = Ui.W(b.Margin(0, 0, 8, 0)); if (!ready) row.Children.Add(Ui.Btn("Set up my mic", () => Search.Reveal(this, "My mic")).Named("Show my mic").Margin(0, 0, 8, 0)); row.Children.Add(Ui.Btn(w.S.Hot.ContainsKey("hold") ? "Hold to pack: " + w.Hot.Label("hold") : "Set a hold to pack key", () => { w.Go(2); w.SettingsP.Show("Hotkeys"); }));
-            return Ui.Card("Packing mode", "One click makes your mic super loud, with no limiter. It only changes microphones, never your speakers or headphones.", Ui.V(row, new SliderRow("Power", "%", 0, 100, a.PackPower, 70, 1, v => { a.PackPower = v; if (a.Packing) ch(); else w.SaveSettings(); }, 104).Margin(0, 10, 0, 6), PackOff(a).Margin(0, 0, 0, 8), st, sectMic, Ui.Wrap("Discord tip: turn off Automatic Gain Control and noise suppression in its Voice settings, or Discord turns you back down.").Margin(0, 6, 0, 0), Fx.Has(Fx.GateDll) ? (UIElement)new Border() : Ui.Wrap("Tip: install the GVST bundle from Get plugins so background noise stays quiet between words.")));
+            return Ui.Card("Packing mode", "One click makes your mic super loud, with no limiter. It only changes microphones, never your speakers or headphones.", Ui.V(row, new SliderRow("Power", "%", 0, 100, a.PackPower, 100, 1, v => { a.PackPower = v; if (a.Packing) ch(); else w.SaveSettings(); }, 104).Margin(0, 10, 0, 6), PackOff(a).Margin(0, 0, 0, 8), st, sectMic, Ui.Wrap("Discord tip: turn off Automatic Gain Control and noise suppression in its Voice settings, or Discord turns you back down.").Margin(0, 6, 0, 0), Fx.Has(Fx.GateDll) ? (UIElement)new Border() : Ui.Wrap("Tip: install the GVST bundle from Get plugins so background noise stays quiet between words.")));
         }
         FrameworkElement PackOff(AudioTools a)
         {
@@ -182,7 +182,7 @@ namespace ApoStudio
         void Build()
         {
             Sync(); ticks.Clear(); body.Children.Clear(); w.ReloadDevices();
-            UniformGrid two = new UniformGrid(); two.Uid = "Output and input"; two.Columns = 2; two.Children.Add(DeviceCard(false).Margin(0, 0, 5, 10)); two.Children.Add(DeviceCard(true).Margin(5, 0, 0, 10)); body.Children.Add(two); body.Children.Add(SetupCard()); if (Directory.Exists(Env.ConfigDir)) body.Children.Add(EasyCard()); if (Directory.Exists(Env.ConfigDir)) { FrameworkElement sets = SetsCard(); if (sets != null) body.Children.Add(sets); } Settings v = w.S; if (v.Simple) body.Children.Add(PackCard()); body.Children.Add(VoxCard()); body.Children.Add(CheckCard()); body.Children.Add(NoiseCard()); body.Children.Add(MicCard().Fold(v)); body.Children.Add(GateCard().Fold(v)); if (!v.Simple) body.Children.Add(PackCard()); body.Children.Add(Tools().Fold(v)); Sections(); if (!v.Simple) body.Children.Add(Ui.Card("App volumes", "Each app has its own volume, EQ and mic switch on the Mixer page.", Ui.W(Ui.Btn("Open the mixer", () => w.Go(4)))));
+            UniformGrid two = new UniformGrid(); two.Uid = "Output and input"; two.Columns = 2; two.Children.Add(DeviceCard(false).Margin(0, 0, 5, 10)); two.Children.Add(DeviceCard(true).Margin(5, 0, 0, 10)); body.Children.Add(two); body.Children.Add(SetupCard()); if (Directory.Exists(Env.ConfigDir)) body.Children.Add(PodcastCard()); if (Directory.Exists(Env.ConfigDir)) body.Children.Add(EasyCard()); if (Directory.Exists(Env.ConfigDir)) { FrameworkElement sets = SetsCard(); if (sets != null) body.Children.Add(sets); } Settings v = w.S; if (v.Simple) body.Children.Add(PackCard()); body.Children.Add(VoxCard()); body.Children.Add(CheckCard()); body.Children.Add(NoiseCard()); body.Children.Add(MicCard().Fold(v)); body.Children.Add(GateCard().Fold(v)); if (!v.Simple) body.Children.Add(PackCard()); body.Children.Add(Tools().Fold(v)); Sections(); if (!v.Simple) body.Children.Add(Ui.Card("App volumes", "Each app has its own volume, EQ and mic switch on the Mixer page.", Ui.W(Ui.Btn("Open the mixer", () => w.Go(4)))));
             body.Children.Add(Ui.Card("More Windows audio settings", null, Ui.W(Ui.Btn("Choose equalizer devices", w.DeviceSelector).Margin(0, 0, 8, 0), Ui.Btn("Windows sound settings", () => MainWindow.Shell("ms-settings:sound")).Margin(0, 0, 8, 0), Ui.Btn("Classic sound control panel", () => MainWindow.Shell("mmsys.cpl")).Margin(0, 0, 8, 0), Ui.Btn("Refresh devices", () => Active(true)))).Fold(v)); Places.Apply(w.S, "Audio", body);
         }
         /// Big buttons for people who want good sound without plugins or graphs.
@@ -206,7 +206,7 @@ namespace ApoStudio
             ComboBox c = Ui.Combo(all, cur, o => Try(() => { Audio.SetDefault((AudioDevice)o); w.Say("Default " + title.ToLower() + " is now " + ((AudioDevice)o).Connection + "."); Dispatcher.BeginInvoke((Action)(() => Active(active))); })); c.Named("Default " + title.ToLower() + " device"); StackPanel s = Ui.V(c);
             try
             {
-                Endpoint e = Audio.Open(cur); SliderRow v = new SliderRow("Volume", "%", 0, 100, e.Volume * 100, 100, 1, x => Try(() => e.Volume = (float)(x / 100)), 62); CheckBox mu = Ui.Check("Mute", e.Mute, x => Try(() => e.Mute = x)); Meter m = new Meter(); int k = 0; ticks.Add(() => { m.Push(e.Peak); if (++k % 12 == 0) { v.Show(e.Volume * 100); mu.IsChecked = e.Mute; } }); s.Children.Add(v.Margin(0, 9, 0, 6)); s.Children.Add(m); s.Children.Add(mu.Margin(0, 9, 0, 0));
+                Endpoint e = Audio.Open(cur); SliderRow v = new SliderRow("Volume", "%", 0, 100, e.Volume * 100, 100, 1, x => Try(() => e.Volume = (float)(x / 100)), 62, false); CheckBox mu = Ui.Check("Mute", e.Mute, x => Try(() => e.Mute = x)); Meter m = new Meter(); int k = 0; ticks.Add(() => { m.Push(e.Peak); if (++k % 12 == 0) { v.Show(e.Volume * 100); mu.IsChecked = e.Mute; } }); s.Children.Add(v.Margin(0, 9, 0, 6)); s.Children.Add(m); s.Children.Add(mu.Margin(0, 9, 0, 0));
                 if (input) m.ToolTip = "Moves while an app is using the microphone";
             }
             catch (COMException ex) { s.Children.Add(Ui.Wrap(ex.Message, "Warn")); }
@@ -214,9 +214,9 @@ namespace ApoStudio
         }
         FrameworkElement EqPart(AudioTools a, Action ch)
         {
-            if (a.Eq.Count != 10) a.Eq = new List<double>(new double[10]); GraphicEqView v = new GraphicEqView(); v.Height = 170; v.Least = 30; v.Pts = Fx.Bands10.Select((f, i) => new[] { f, a.Eq[i] }).ToList(); v.Range(); bool quiet = false; List<object> names = new List<object> { "Flat" }; foreach (KeyValuePair<string, string[]> h in Fx.EqGroups) { names.Add(new ComboBoxItem { Content = h.Key, IsEnabled = false, FontWeight = FontWeights.Bold, Opacity = 0.7 }); names.AddRange(h.Value); } names.Add("Custom");
+            if (a.Eq.Count != 10) a.Eq = new List<double>(new double[10]); GraphicEqView v = new GraphicEqView(); v.Height = 170; v.Least = 30; v.Pts = Fx.Bands10.Select((f, i) => new[] { f, a.Eq[i] }).ToList(); v.Range(); bool quiet = false; List<object> names = new List<object> { "Flat" }; foreach (KeyValuePair<string, string[]> h in Fx.EqGroups) { ComboBoxItem head = new ComboBoxItem { Content = h.Key, IsEnabled = false, FontWeight = FontWeights.Bold, Opacity = 0.7 }; TextSearch.SetText(head, " "); names.Add(head); names.AddRange(h.Value); } names.Add("Custom");
             Action store = () => { a.Eq = v.Pts.Select(p => p[1]).ToList(); ch(); };
-            ComboBox c = Ui.Combo(names, names.Contains(a.EqName) ? a.EqName : "Custom", o => { a.EqName = (string)o; double[] g; if (quiet || !Fx.Eq.TryGetValue(a.EqName, out g)) return; for (int i = 0; i < 10; i++) v.Pts[i][1] = g[i]; v.Range(); v.InvalidateVisual(); store(); }); c.Width = 170; c.Named("Equalizer preset");
+            ComboBox c = Ui.Combo(names, names.Contains(a.EqName) ? a.EqName : "Custom", o => { if (!(o is string)) return; a.EqName = (string)o; double[] g; if (quiet || !Fx.Eq.TryGetValue(a.EqName, out g)) return; for (int i = 0; i < 10; i++) v.Pts[i][1] = g[i]; v.Range(); v.InvalidateVisual(); store(); }); c.Width = 170; c.Named("Equalizer preset");
             v.Edited += () => { quiet = true; c.SelectedItem = "Custom"; quiet = false; store(); };
             v.Menu(m => { m.Add("Make it flat", () => c.SelectedItem = "Flat"); MenuItem sets = m.Add("Presets", null); foreach (KeyValuePair<string, string[]> h in Fx.EqGroups) { MenuItem g = sets.Add(h.Key, null); foreach (string n in h.Value) { string q = n; g.Add(q, () => c.SelectedItem = q, a.EqName == q); } } });
             return Ui.V(Ui.W(Ui.Text("Equalizer", "Text", 13, true).Margin(0, 0, 14, 0), c, Ui.Text("Drag the points to make your own", "Muted").Margin(12, 0, 0, 0)), v.Margin(0, 8, 0, 0));
@@ -320,7 +320,7 @@ namespace ApoStudio
             }
             p.Children.Add(Ui.Card("Theme", "Classic dark matches the original editor.", pre));
 
-            StackPanel bg = new StackPanel(); string file = t.Image == "" ? "No picture" : Path.GetFileName(t.Image) + (w.Back.FrameCount > 1 ? "  (" + w.Back.FrameCount + " frames)" : ""); Button rem = Ui.Btn("Remove", () => { t.Image = ""; t.Opacity = 1; Changed(); Rebuild(); }); rem.IsEnabled = t.Image != "";
+            StackPanel bg = new StackPanel(); string file = t.Image == "" ? "No picture" : Path.GetFileName(t.Image) + (w.Back.FrameCount > 1 ? "  (" + w.Back.FrameCount + " frames)" : ""); Button rem = Ui.Btn("Remove", () => { t.Image = ""; if (t.Opacity == 0.7) t.Opacity = 1; Changed(); Rebuild(); }); rem.IsEnabled = t.Image != "";
             bg.Children.Add(Ui.W(Ui.Btn("Choose picture or GIF…", () => { OpenFileDialog f = new OpenFileDialog(); f.Filter = "Pictures and GIFs|*.gif;*.png;*.jpg;*.jpeg;*.bmp"; if (f.ShowDialog() != true) return; t.Image = f.FileName; if (t.Opacity > 0.85) t.Opacity = 0.7; Changed(); Rebuild(); }, "Primary"), rem.Margin(8, 0, 12, 0), Ui.Text(file, "Muted")));
             if (w.Back.Error != "") bg.Children.Add(Ui.Wrap(w.Back.Error, "Warn").Margin(0, 8, 0, 0)); ComboBox fit = Ui.Combo(new object[] { "Fill", "Fit", "Stretch", "Center" }, t.Fit, o => { t.Fit = (string)o; Changed(); }); fit.Width = 110; fit.Named("Picture size");
             StackPanel op = Ui.V(new SliderRow("Picture strength", "%", 5, 100, t.ImageOpacity * 100, 60, 1, v => { t.ImageOpacity = v / 100; Changed(); }), new SliderRow("Blur", "px", 0, 40, t.Blur, 0, 1, v => { t.Blur = v; Changed(); }), new SliderRow("GIF speed", "×", 0.25, 3, t.GifSpeed, 1, 0.05, v => { t.GifSpeed = v; Changed(); }), Ui.H(Ui.Text("Picture size").Margin(0, 0, 63, 0), fit).Margin(0, 5, 0, 0), Ui.Check("Pause the background when another window is in use", t.PauseUnfocused, v => { t.PauseUnfocused = v; Changed(); }).Margin(0, 10, 0, 0)); op.IsEnabled = t.Image != "" || t.Live != "None"; op.Margin(0, 10, 0, 0); if (!op.IsEnabled) op.Opacity = 0.5; bg.Children.Add(op);
@@ -387,7 +387,7 @@ namespace ApoStudio
         FrameworkElement Updates()
         {
             TextBlock s = Ui.Wrap(""); Button go = Ui.Btn("Restart now", () => w.Up.Restart(), "Primary"), look = Ui.Btn("Check now", () => w.Up.Check(true)); look.IsEnabled = Update.Ready; Action show = () => { s.Text = w.Up.Status; s.Visibility = s.Text == "" ? Visibility.Collapsed : Visibility.Visible; go.Visibility = w.Up.Found != null && Update.CanWrite() ? Visibility.Visible : Visibility.Collapsed; }; show(); s.Loaded += delegate { w.Up.Changed -= show; w.Up.Changed += show; show(); }; s.Unloaded += delegate { w.Up.Changed -= show; };
-            return Ui.Card("Updates", "You have version " + Update.Show(Update.Mine) + ". New versions come from GitHub. Your settings and sounds stay as they are.", Ui.V(Ui.Check("Update automatically", w.S.AutoUpdate, v => { w.S.AutoUpdate = v; w.SaveSettings(); if (v) w.Up.Check(false); }), s.Margin(0, 6, 0, 0), Ui.W(look.Margin(0, 0, 8, 0), go.Margin(0, 0, 8, 0), Ui.Btn("What's new", () => w.WhatsNew())).Margin(0, 10, 0, 0)));
+            return Ui.Card("Updates", "You have version " + Update.Show(Update.Mine) + ". New versions come from GitHub. Your settings and sounds stay as they are.", Ui.V(Ui.Check("Update automatically", w.S.AutoUpdate, v => { w.S.AutoUpdate = v; w.SaveSettings(); if (v) w.Up.Check(false); else w.Up.Forget(); }), s.Margin(0, 6, 0, 0), Ui.W(look.Margin(0, 0, 8, 0), go.Margin(0, 0, 8, 0), Ui.Btn("What's new", () => w.WhatsNew())).Margin(0, 10, 0, 0)));
         }
         void Setup(StackPanel p)
         {

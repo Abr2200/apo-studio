@@ -37,6 +37,10 @@ namespace ApoStudio
         public float Volume { get { float v; vol.GetMasterVolumeLevelScalar(out v); return v; } set { System.Guid g = System.Guid.Empty; vol.SetMasterVolumeLevelScalar(value, ref g); } }
         public bool Mute { get { bool m; vol.GetMute(out m); return m; } set { System.Guid g = System.Guid.Empty; vol.SetMute(value, ref g); } }
         public float Peak { get { float p; meter.GetPeakValue(out p); return p; } }
+        /// The same volume in dB. Devices differ: a mic may go from -17 to +24.
+        public float Level { get { float v; vol.GetMasterVolumeLevel(out v); return v; } set { System.Guid g = System.Guid.Empty; vol.SetMasterVolumeLevel(value, ref g); } }
+        /// False when the device has no useful range of its own.
+        public bool Range(out double min, out double max) { float a, b, s; int hr = vol.GetVolumeRange(out a, out b, out s); min = a; max = b; return hr == 0 && b - a >= 1; }
     }
 
     public static class Audio
@@ -146,6 +150,8 @@ namespace ApoStudio
         int SetChannelVolumeLevel(uint c, float db, ref Guid g); int SetChannelVolumeLevelScalar(uint c, float v, ref Guid g);
         int GetChannelVolumeLevel(uint c, out float db); int GetChannelVolumeLevelScalar(uint c, out float v);
         int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+        int GetVolumeStepInfo(out uint at, out uint count); int VolumeStepUp(ref Guid g); int VolumeStepDown(ref Guid g); int QueryHardwareSupport(out uint mask);
+        [PreserveSig] int GetVolumeRange(out float min, out float max, out float step);
     }
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioMeterInformation { [PreserveSig] int GetPeakValue(out float p); }

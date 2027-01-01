@@ -114,7 +114,7 @@ namespace ApoStudio
             Orientation = Orientation.Horizontal; Margin = new Thickness(0, 0, 14, 0); this.digits = digits;
             if (label != "") Children.Add(Ui.Text(label).Margin(0, 0, 5, 0));
             knob.Min = min; knob.Max = max; knob.Default = def; knob.Log = log; knob.Value = value; knob.Named(label + " dial"); Children.Add(knob);
-            box = Ui.Box(Num.F(value, digits), s => { double v; if (Num.Try(s, out v) && (!log || v > 0)) { knob.Show(v); change(v); } SetText(knob.Value); }, 62); box.TextAlignment = TextAlignment.Right; box.Margin(5, 0, 4, 0); box.Named(label); Children.Add(box);
+            box = Ui.Box(Num.F(value, digits), s => { double v; if (Num.Try(s, out v) && (!log || v > 0) && (min < 0 || v >= 0)) { knob.Show(v); change(v); } SetText(knob.Value); }, 62); box.TextAlignment = TextAlignment.Right; box.Margin(5, 0, 4, 0); box.Named(label); Children.Add(box);
             if (unit != "") Children.Add(Ui.Text(unit, "Muted"));
             knob.Moved += v => { double r = Math.Round(v, log ? (v < 100 ? 1 : 0) : digits > 2 ? 3 : 1); if (log && digits > 2) r = Math.Round(v, 3); SetText(r); change(r); };
         }
@@ -126,16 +126,16 @@ namespace ApoStudio
     public class SliderRow : Grid
     {
         readonly Slider s = new Slider(); readonly TextBox box; bool quiet;
-        public SliderRow(string label, string unit, double min, double max, double value, double def, double step, Action<double> change, double labelW = 130)
+        public SliderRow(string label, string unit, double min, double max, double value, double def, double step, Action<double> change, double labelW = 130, bool twice = true)
         {
             Margin = new Thickness(0, 3, 0, 3); foreach (GridLength w in new[] { new GridLength(labelW), new GridLength(1, GridUnitType.Star), new GridLength(62), new GridLength(30) }) { ColumnDefinition c = new ColumnDefinition(); c.Width = w; ColumnDefinitions.Add(c); }
             int digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2; TextBlock l = Ui.Text(label); Children.Add(l); s.Minimum = min; s.Maximum = max; s.Value = value; s.SmallChange = step; s.LargeChange = step * 10; s.Margin(0, 0, 10, 0); s.Named(label); SetColumn(s, 1); Children.Add(s);
-            s.ToolTip = "Double-click to reset"; s.PreviewMouseDoubleClick += delegate { Dispatcher.BeginInvoke((Action)delegate { s.Value = def; }); };
-            box = Ui.Box(Num.F(value, digits), t => { double v; if (Num.Try(t, out v)) s.Value = Num.Clamp(v, min, max); ((Action<string>)box.Tag)(Num.F(s.Value, digits)); }); box.TextAlignment = TextAlignment.Right; box.Named(label + " value"); SetColumn(box, 2); Children.Add(box);
+            Func<double, double> snap = v => Num.Clamp(Math.Round(Math.Round(v / step) * step, 6), min, max); if (twice) s.ToolTip = "Double-click to reset"; if (twice) s.PreviewMouseDoubleClick += delegate { Dispatcher.BeginInvoke((Action)delegate { s.Value = def; }); };
+            box = Ui.Box(Num.F(value, digits), t => { double v; if (Num.Try(t, out v)) s.Value = snap(v); ((Action<string>)box.Tag)(Num.F(snap(s.Value), digits)); }); box.TextAlignment = TextAlignment.Right; box.Named(label + " value"); SetColumn(box, 2); Children.Add(box);
             TextBlock u = Ui.Text(unit, "Muted").Margin(5, 0, 0, 0); SetColumn(u, 3); Children.Add(u);
             Func<double, string> say = v => Num.F(v, digits) + (unit == "" ? "" : unit == "%" ? "%" : " " + unit); this.Menu(m =>
             {
-                m.Add("Back to normal (" + say(def) + ")", () => s.Value = def); m.Add("Lowest (" + say(min) + ")", () => s.Value = min); m.Add("Highest (" + say(max) + ")", () => s.Value = max); if (MainWindow.I == null) return; m.Line(); m.Add("Copy value", () => MainWindow.I.CopyText(Num.F(s.Value, digits))); m.Add("Paste value", () => { double v; if (Num.Try(MainWindow.I.ClipText().Trim(), out v)) s.Value = Num.Clamp(v, min, max); else MainWindow.I.Say("There is no number to paste."); });
+                m.Add("Back to normal (" + say(def) + ")", () => s.Value = def); m.Add("Lowest (" + say(min) + ")", () => s.Value = min); m.Add("Highest (" + say(max) + ")", () => s.Value = max); if (MainWindow.I == null) return; m.Line(); m.Add("Copy value", () => MainWindow.I.CopyText(Num.F(snap(s.Value), digits))); m.Add("Paste value", () => { double v; if (Num.Try(MainWindow.I.ClipText().Trim(), out v)) s.Value = snap(v); else MainWindow.I.Say("There is no number to paste."); });
             });
             s.ValueChanged += delegate { double v = Math.Round(s.Value / step) * step; ((Action<string>)box.Tag)(Num.F(v, digits)); if (!quiet) change(v); };
         }
@@ -205,9 +205,9 @@ namespace ApoStudio
             if (h < 0 && Custom && e.ClickCount == 2) { double[] n = { Math.Round(Fr(mouse.X), 1), Math.Round(Num.Clamp(Db(mouse.Y), YMin, YMax), 1) }; h = Pts.TakeWhile(p => p[0] < n[0]).Count(); Pts.Insert(h, n); hot = h; Fire(); }
             if (h >= 0) { drag = hot = h; CaptureMouse(); if (e.ClickCount == 1 || Custom) OnMouseMove(e); else { Pts[h][1] = 0; drag = -1; ReleaseMouseCapture(); Fire(); } }
         }
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = -1; ReleaseMouseCapture(); }
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = -1; ReleaseMouseCapture(); } protected override void OnLostMouseCapture(MouseEventArgs e) { drag = -1; base.OnLostMouseCapture(e); }
         bool ate; /* a point took this click, so no menu */ protected override void OnContextMenuOpening(ContextMenuEventArgs e) { if (ate) e.Handled = true; ate = false; base.OnContextMenuOpening(e); }
-        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { int h = Hit(e.GetPosition(this)); ate = h >= 0 || drag >= 0; if (h < 0 || drag >= 0) return; e.Handled = true; if (Custom && Pts.Count > 1) { Pts.RemoveAt(h); hot = -1; } else Pts[h][1] = 0; Fire(); }
+        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { Point at = e.GetPosition(this); int h = Hit(at); if (h >= 0 && (new Point(X(Pts[h][0]), Y(Pts[h][1])) - at).Length > 14) h = -1; /* the menu opens next to a point, not on it */ ate = h >= 0 || drag >= 0; if (h < 0 || drag >= 0) return; e.Handled = true; if (Custom && Pts.Count > 1) { Pts.RemoveAt(h); hot = -1; } else Pts[h][1] = 0; Fire(); }
         protected override void OnMouseLeave(MouseEventArgs e) { if (drag < 0) { hot = -1; InvalidateVisual(); } }
     }
 
@@ -252,7 +252,7 @@ namespace ApoStudio
             else hot = Hit(mouse); InvalidateVisual();
         }
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { mouse = e.GetPosition(this); int h = Hit(mouse); if (h >= 0) { hot = drag = h; CaptureMouse(); } else if (e.ClickCount == 2 && AddAt != null) AddAt(Math.Round(Fr(mouse.X)), Math.Round(Db(mouse.Y), 1)); e.Handled = true; }
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = -1; ReleaseMouseCapture(); Refresh(); }
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = -1; ReleaseMouseCapture(); Refresh(); } protected override void OnLostMouseCapture(MouseEventArgs e) { if (drag >= 0) { drag = -1; Refresh(); } base.OnLostMouseCapture(e); }
         protected override void OnMouseLeave(MouseEventArgs e) { over = false; if (drag < 0) hot = -1; InvalidateVisual(); }
         protected override void OnMouseWheel(MouseWheelEventArgs e) { if (hot < 0 || hot >= Handles.Count) return; Handle h = Handles[hot]; h.Spec.Q = Math.Round(Num.Clamp((h.Spec.Q ?? h.Spec.DefaultQ) * (e.Delta > 0 ? 1.1 : 1 / 1.1), 0.05, 50), 3); Change(h.Line, h.Spec); InvalidateVisual(); e.Handled = true; }
     }

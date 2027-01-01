@@ -245,7 +245,7 @@ namespace ApoStudio
                     WriteWav(i, sig, channels, amp); log = RunBench(i, o, dev);
                     string lv = Rx(log, @"Max output level:\s*([\d.eE+-]+)"); double max;
                     if (lv == null || !Num.Try(lv, out max)) throw new Exception("Equalizer APO's benchmark tool gave no result.");
-                    if (max <= 0.98 && (max > 0.05 || max == 0)) break;
+                    if (pass == 2 || (max <= 0.98 && (max > 0.05 || max == 0))) break; // the last recording was made with this level
                     amp *= 0.6 / Math.Max(max, 1e-6); if (amp > 1) { amp = 1; }
                 }
                 byte[] b = File.ReadAllBytes(o); int pos = 12, outCh = channels;

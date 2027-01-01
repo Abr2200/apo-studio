@@ -8,7 +8,7 @@ using System.Windows.Markup;
 
 [assembly: AssemblyTitle("APO Studio")]
 [assembly: AssemblyProduct("APO Studio")]
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
 
 namespace ApoStudio
 {
@@ -28,6 +28,7 @@ namespace ApoStudio
             return app;
         }
         static int Open(System.Collections.Generic.IEnumerable<string> a, string exe = null) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe ?? Assembly.GetExecutingAssembly().Location, Update.Quote(a)) { UseShellExecute = false }).Dispose(); return 0; } catch (System.ComponentModel.Win32Exception) { return 1; } }
+        static void Log(object what) { try { Directory.CreateDirectory(Env.DataDir); string log = Path.Combine(Env.DataDir, "errors.log"); if (File.Exists(log) && new FileInfo(log).Length > 1000000) File.Delete(log); File.AppendAllText(log, DateTime.Now + "\r\n" + what + "\r\n\r\n"); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         [STAThread]
         public static int Main(string[] a)
         {
@@ -44,12 +45,12 @@ namespace ApoStudio
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return 0; } // the open window comes to the front
                 if (Update.Apply()) { m.ReleaseMutex(); return Open(a); }
                 Install.Refresh();
-                Application app = Boot(); app.DispatcherUnhandledException += (o, e) =>
+                AppDomain.CurrentDomain.UnhandledException += (o, e) => Log(e.ExceptionObject); Application app = Boot(); app.DispatcherUnhandledException += (o, e) =>
                 {
-                    try { Directory.CreateDirectory(Env.DataDir); string log = Path.Combine(Env.DataDir, "errors.log"); if (File.Exists(log) && new FileInfo(log).Length > 1000000) File.Delete(log); File.AppendAllText(log, DateTime.Now + "\r\n" + e.Exception + "\r\n\r\n"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    Log(e.Exception);
                     if (MainWindow.I != null && MainWindow.I.Ready) { e.Handled = true; MainWindow.I.Say("Something went wrong: " + e.Exception.Message, true); }
                 };
-                bool fresh = !File.Exists(Path.Combine(Env.DataDir, "settings.json")); Settings s = Settings.Load(); ToolsFile.Unmark(s.Audio); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Loaded += delegate { w.Dispatcher.BeginInvoke((Action)(() => w.OfferInstall(() => w.Welcome(fresh)))); }; app.SessionEnding += delegate { w.Leaving = true; };
+                bool fresh = !File.Exists(Path.Combine(Env.DataDir, "settings.json")); Settings s = Settings.Load(); fresh = fresh || (s.InstallAsked && s.Seen == ""); /* installing restarts the app before the guide */ ToolsFile.Unmark(s.Audio); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Loaded += delegate { w.Dispatcher.BeginInvoke((Action)(() => w.OfferInstall(() => w.Welcome(fresh)))); }; app.SessionEnding += delegate { w.Leaving = true; };
                 RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(show, (o, t) => w.Dispatcher.BeginInvoke((Action)w.Reveal), null, -1, false); if (!a.Contains("--tray")) w.Show(); int code = app.Run(); wait.Unregister(null); if (w.Again) { m.ReleaseMutex(); Open(a.Where(x => x != "--tray"), w.Moved ? Install.Exe : null); } return code;
             }
         }

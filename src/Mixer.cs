@@ -51,7 +51,7 @@ namespace ApoStudio
         readonly bool fake = Env.TestConfig && !Real; readonly Thread thread; readonly AutoResetEvent wake = new AutoResetEvent(false); readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>(); volatile bool quit; public string Only;
         volatile Dictionary<string, AppMix> cfg = new Dictionary<string, AppMix>(); volatile string send = ""; volatile List<MixApp> apps = new List<MixApp>(); public List<MixApp> Apps { get { return apps; } } public volatile bool Page, Mini; public bool Watching { get { return Page || Mini; } } public readonly Duck Duck = new Duck(); public event Action Changed; string shape = "";
         class Flow { public Tap T = new Tap(); public string Sig = "", Key; public double Me, Mic; double last = 1; public volatile List<AppSession> S; public DateTime Retry; public double Lift() { List<AppSession> all = S; if (all != null) Try(() => { double v = 0; foreach (AppSession s in all) v = Math.Max(v, s.Volume); last = v > 0.0005 ? 1 / v : 0; }); return last; /* the loudest one decides, so no part is ever raised too far */ } }
-        readonly Dictionary<int, Flow> flows = new Dictionary<int, Flow>(); Dictionary<string, double> held = new Dictionary<string, double>();
+        readonly Dictionary<int, Flow> flows = new Dictionary<int, Flow>(); Dictionary<string, double> held = new Dictionary<string, double>(); readonly Dictionary<string, double> last = new Dictionary<string, double>(); // last: what each app was put back to
         static string HeldFile { get { return Path.Combine(Env.DataDir, "app volumes.json"); } }
 
         public Mixer()
@@ -67,7 +67,7 @@ namespace ApoStudio
         void Post(Action a) { todo.Enqueue(a); wake.Set(); }
         public void Volume(string key, double v) { v = Num.Clamp(v, 0, 1); MixApp a = Find(key); if (a == null) return; a.Volume = v; if (fake) return; Post(() => { if (held.ContainsKey(key)) { held[key] = v; Keep(); } else foreach (AppSession s in a.S) Try(() => s.Volume = (float)v); }); }
         public void Mute(string key, bool m) { MixApp a = Find(key); if (a == null) return; a.Mute = m; if (fake) return; Post(() => { if (!held.ContainsKey(key)) foreach (AppSession s in a.S) Try(() => s.Mute = m); }); }
-        static bool Try(Action a) { try { a(); return true; } catch (COMException) { } catch (InvalidCastException) { } return false; }
+        static bool Try(Action a) { try { a(); return true; } catch (Exception) { return false; } } // also a busy file: one failure must not stop the rest from being put back
         void Keep() { Directory.CreateDirectory(Env.DataDir); string t = HeldFile + ".new"; File.WriteAllText(t, new JavaScriptSerializer().Serialize(held)); if (File.Exists(HeldFile)) File.Replace(t, HeldFile, null); else File.Move(t, HeldFile); }
 
         void Loop()
@@ -75,7 +75,7 @@ namespace ApoStudio
             DateTime next = DateTime.MinValue; while (!quit)
             {
                 Dictionary<string, AppMix> c = cfg; bool busy = flows.Count > 0 || held.Count > 0 || c.Values.Any(x => x.Eq || x.Mic || x.Out != ""), kicked = wake.WaitOne(fake ? 200 : Watching || flows.Count > 0 ? 50 : busy ? 1000 : 3000); if (quit) break;
-                try { Action a; while (todo.TryDequeue(out a)) a(); if (fake) { kicked = false; continue; } if (!Watching && !busy && !kicked) continue; if (kicked || DateTime.UtcNow >= next) { Sync(); next = DateTime.UtcNow.AddSeconds(1); } Fast(); }
+                try { Action a; while (todo.TryDequeue(out a)) a(); if (fake) { kicked = false; continue; } if (kicked || DateTime.UtcNow >= next) { Sync(); next = DateTime.UtcNow.AddSeconds(1); } Fast(); }
                 catch (Exception ex) { foreach (MixApp a in apps) a.Error = ex.Message; next = DateTime.UtcNow.AddSeconds(2); } // devices come and go; look again shortly
             }
             Action last; while (todo.TryDequeue(out last)) Try(last); // a volume that was set right before closing
@@ -105,12 +105,14 @@ namespace ApoStudio
             Dictionary<string, AppMix> c = cfg; string to = send; List<MixApp> now = Look(); HashSet<int> alive = new HashSet<int>(); foreach (MixApp x in now)
             {
                 MixApp a = x; AppMix m; c.TryGetValue(a.Key, out m); double real = a.S[0].Volume; bool mute = a.S[0].Mute; double old; bool was = held.TryGetValue(a.Key, out old); if (was && Math.Abs(real - Quiet) > Quiet / 2 && real > 0) { held[a.Key] = old = real; Keep(); } // moved in Windows' own mixer
+                // Windows keeps a volume per device. Speakers that were unplugged while the app was turned down still have it that quiet when they return.
+                if (!was) { double back; if (!last.TryGetValue(a.Key, out back)) back = 1; foreach (AppSession q in a.S) if (Math.Abs(q.Volume - Quiet) < 1e-5) { q.Volume = (float)back; if (q == a.S[0]) real = back; } }
                 bool mic = m != null && m.Mic && to != "" && to != a.Device, eq = m != null && m.Eq; string other = m == null || m.Out == "" ? null : outs.FirstOrDefault(q => q.EndsWith(m.Out, StringComparison.OrdinalIgnoreCase)); bool move = other != null && other != a.Device, muted = was ? m != null && m.Mute : mute, quiet = eq || move || (mic && m.Mute), ok = eq || mic || move; a.Volume = was ? old : real; a.Mute = muted; string sig = eq + "|" + (mic ? to : "") + "|" + (move ? other : a.Device);
                 if (ok) foreach (int pid in a.Roots)
                     {
-                        alive.Add(pid); Flow f; if (!flows.TryGetValue(pid, out f)) flows[pid] = f = new Flow { Key = a.Key }; Flow g = f; f.S = a.S; if (f.Sig != sig || (!f.T.Running && DateTime.UtcNow > f.Retry))
+                        alive.Add(pid); Flow f; if (!flows.TryGetValue(pid, out f)) flows[pid] = f = new Flow { Key = a.Key }; Flow g = f; f.S = a.S; if (f.Sig != sig || ((!f.T.Running || f.T.Error != "") && DateTime.UtcNow > f.Retry))
                         {
-                            f.T.Stop(); f.Sig = sig; f.Me = 0; f.Retry = DateTime.UtcNow.AddSeconds(10); List<Tap.Out> o = new List<Tap.Out>(); if (eq || move) o.Add(new Tap.Out { Id = move ? other : a.Device, Eq = eq, Gain = () => g.Me }); if (mic) o.Add(new Tap.Out { Id = to, Eq = eq, Gain = () => g.Mic * Duck.Now }); f.T.Lift = g.Lift; f.T.Start(pid, o); for (int i = 0; i < 10 && f.T.Running && !f.T.Heard; i++) Thread.Sleep(20);
+                            bool failed = f.T.Error != ""; f.T.Stop(); f.Sig = sig; f.Me = 0; f.Retry = DateTime.UtcNow.AddSeconds(failed ? 30 : 10); List<Tap.Out> o = new List<Tap.Out>(); if (eq || move) o.Add(new Tap.Out { Id = move ? other : a.Device, Eq = eq, Gain = () => g.Me }); if (mic) o.Add(new Tap.Out { Id = to, Eq = eq, Gain = () => g.Mic * Duck.Now }); f.T.Lift = g.Lift; f.T.Start(pid, o); for (int i = 0; i < 10 && f.T.Running && !f.T.Heard; i++) Thread.Sleep(20);
                         }
                         f.T.SetEq(eq ? Easy.Filters(m) : new List<Biquad>()); f.T.Boost = eq ? Easy.Boost(m) : 1; f.Mic = m.MicVol / 100; if (f.T.Error != "" || !f.T.Running) { a.Error = f.T.Error; ok = false; }
                     }
@@ -123,7 +125,7 @@ namespace ApoStudio
             apps = now; string sh = string.Join("|", now.Select(a => a.Key + a.Error)); if (sh != shape) { shape = sh; Action h = Changed; if (h != null) h(); }
         }
         /// Puts the app's own volume back.
-        void Release(MixApp a) { double v; if (!held.TryGetValue(a.Key, out v)) return; foreach (AppSession s in a.S) { s.Volume = (float)v; s.Mute = a.Mute; } a.Held = false; held.Remove(a.Key); Keep(); }
+        void Release(MixApp a) { double v; if (!held.TryGetValue(a.Key, out v)) return; last[a.Key] = v; foreach (AppSession s in a.S) { AppSession q = s; Try(() => { q.Volume = (float)v; q.Mute = a.Mute; }); } a.Held = false; held.Remove(a.Key); Keep(); }
         void Fast()
         {
             foreach (MixApp a in apps)

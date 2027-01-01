@@ -83,7 +83,7 @@ namespace ApoStudio
         {
             using (ServiceController s = new ServiceController("Audiosrv"))
             {
-                List<string> also = s.DependentServices.Where(d => d.Status == ServiceControllerStatus.Running).Select(d => d.ServiceName).ToList(); if (s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15)); }
+                List<string> also = s.DependentServices.Where(d => d.Status == ServiceControllerStatus.Running).Select(d => d.ServiceName).ToList(); if (s.Status != ServiceControllerStatus.Stopped) { s.Stop(); try { s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15)); } catch (System.ServiceProcess.TimeoutException) { } /* slow to stop: still start it again below */ }
                 for (int i = 0; ; i++) try { s.Refresh(); if (s.Status == ServiceControllerStatus.Stopped) s.Start(); s.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10)); break; } catch (Exception) { if (i >= 2) throw; System.Threading.Thread.Sleep(700); }
                 foreach (string n in also) try { using (ServiceController d = new ServiceController(n)) if (d.Status == ServiceControllerStatus.Stopped) d.Start(); } catch (InvalidOperationException) { }
             }

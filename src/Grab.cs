@@ -47,7 +47,7 @@ namespace ApoStudio
     {
         public static void Write(string file, Pcm p)
         {
-            using (BinaryWriter w = new BinaryWriter(File.Create(file))) { int n = p.Data.Length; w.Write(new[] { 'R', 'I', 'F', 'F' }); w.Write(36 + n); w.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' }); w.Write(16); w.Write((short)1); w.Write((short)p.Ch); w.Write(p.Rate); w.Write(p.Rate * p.Ch * 2); w.Write((short)(p.Ch * 2)); w.Write((short)16); w.Write(new[] { 'd', 'a', 't', 'a' }); w.Write(n); w.Write(p.Data); }
+            string part = file + ".part"; try { using (BinaryWriter w = new BinaryWriter(File.Create(part))) { int n = p.Data.Length; w.Write(new[] { 'R', 'I', 'F', 'F' }); w.Write(36 + n); w.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' }); w.Write(16); w.Write((short)1); w.Write((short)p.Ch); w.Write(p.Rate); w.Write(p.Rate * p.Ch * 2); w.Write((short)(p.Ch * 2)); w.Write((short)16); w.Write(new[] { 'd', 'a', 't', 'a' }); w.Write(n); w.Write(p.Data); } if (File.Exists(file)) File.Delete(file); File.Move(part, file); } catch (Exception) { try { File.Delete(part); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; } // a full disk never ruins the file that was there
         }
         public static short Short(float v) { return (short)Math.Max(-32768, Math.Min(32767, Math.Round(v * 32767))); }
         /// Cuts a sound to the wanted part and adds the fades. Works on a copy; the file is never changed.

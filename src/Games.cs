@@ -38,7 +38,7 @@ namespace ApoStudio
         }
         Profile Take(string name, string exe)
         {
-            Settings s = w.S; Profile p = new Profile { Name = name, Exe = exe, Audio = s.Audio.Copy(), Hot = new Dictionary<string, string>(s.Hot) }; p.Audio.Packing = false; foreach (KeyValuePair<string, AppMix> x in s.Apps) { AppMix m = x.Value.Copy(); m.Mic = false; p.Apps[x.Key] = m; } foreach (MixApp a in w.Mix.Apps) { p.Vol[a.Key] = a.Volume; p.Mutes[a.Key] = a.Mute; } return p;
+            Settings s = w.S; Profile p = new Profile { Name = name, Exe = exe, Audio = s.Audio.Copy(), Hot = new Dictionary<string, string>(s.Hot) }; p.Audio.Packing = false; foreach (KeyValuePair<string, AppMix> x in s.Apps) { AppMix m = x.Value.Copy(); m.Mic = false; p.Apps[x.Key] = m; } foreach (MixApp a in w.Mix.Apps) { p.Vol[a.Key] = a.Volume; p.Mutes[a.Key] = a.Mute; } foreach (KeyValuePair<string, double> x in vol) p.Vol[x.Key] = x.Value; foreach (KeyValuePair<string, bool> x in mute) p.Mutes[x.Key] = x.Value; /* still waiting for its app to open */ return p;
         }
         /// Your mic choices stay as they are: a profile never starts sending an app to friends, and never turns packing on.
         void Use(Profile p)

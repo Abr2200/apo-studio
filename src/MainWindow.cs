@@ -38,7 +38,7 @@ namespace ApoStudio
             measT.Interval = TimeSpan.FromMilliseconds(450); measT.Tick += delegate { measT.Stop(); RunMeasure(); }; calcT.Interval = TimeSpan.FromMilliseconds(25); calcT.Tick += delegate { calcT.Stop(); Calc(); };
             ApplyTheme(); SourceInitialized += delegate { Theming.TitleBar(this, S.Theme); Theming.Glass(this, S.Theme); }; Activated += delegate { UpdatePause(); CheckDisk(); }; Deactivated += delegate { UpdatePause(); }; StateChanged += delegate { if (WindowState != WindowState.Minimized) wasMax = WindowState == WindowState.Maximized; else if (S.TrayMin) Dispatcher.BeginInvoke((Action)(() => { if (WindowState == WindowState.Minimized && IsVisible) ToTray(); })); UpdatePause(); };
             PreviewKeyDown += Keys; DragOver += (o, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Copy; e.Handled = true; } }; Drop += FilesDropped; Closing += OnClosing;
-            Mix = new Mixer(); Fps = new FpsCounter(this); PreviewMouseMove += (o, e) => Back.Live.Mouse(e.GetPosition(Back), false); PreviewMouseDown += (o, e) => Back.Live.Mouse(e.GetPosition(Back), true); MouseLeave += delegate { Back.Live.Mouse(new Point(-999, -999), false); };
+            IsVisibleChanged += delegate { UpdatePause(); }; UpdatePause(); Mix = new Mixer(); Fps = new FpsCounter(this); PreviewMouseMove += (o, e) => Back.Live.Mouse(e.GetPosition(Back), false); PreviewMouseDown += (o, e) => Back.Live.Mouse(e.GetPosition(Back), true); MouseLeave += delegate { Back.Live.Mouse(new Point(-999, -999), false); };
             OpenInitial(); Go(Env.Installed ? 0 : 2); if (Directory.Exists(Env.ConfigDir)) try { ToolsFile.WriteMic(S.Audio); } catch (IOException) { } catch (UnauthorizedAccessException) { } ToolsFile.FreshMusic(S); RemoteAuto(); Hot = new Quick(this); Up = new Updater(this); Mix.Set(S.Apps, BoardTab().SendId); Play = new Games(this); Ready = true;
         }
 
@@ -47,7 +47,7 @@ namespace ApoStudio
         bool wasMax;
         /// Hides the window. The app goes on from its icon next to the clock.
         void ToTray() { Remember(); Hide(); if (AudioP != null) AudioP.Active(false); UpdatePause(); Hot.Hidden(); FlushSettings(); }
-        public void Reveal() { Show(); if (WindowState == WindowState.Minimized) WindowState = wasMax ? WindowState.Maximized : WindowState.Normal; Activate(); if (AudioP != null) AudioP.Active(page.Content == AudioP); }
+        public void Reveal() { Show(); if (WindowState == WindowState.Minimized) WindowState = wasMax ? WindowState.Maximized : WindowState.Normal; Activate(); if (AudioP != null) AudioP.Active(page.Content == AudioP); if (missed) { missed = false; Remeasure(); } }
         public void Exit() { if (!IsVisible && Docs.Any(d => d.Dirty)) Reveal(); Leaving = true; Close(); }
         public BoardPage BoardTab() { if (boardP == null) pages[3] = boardP = new BoardPage(this); return boardP; }
         public MixPage MixTab() { if (mixP == null) pages[4] = mixP = new MixPage(this); return mixP; }
@@ -64,7 +64,7 @@ namespace ApoStudio
         void LoadDevices() { devTime = DateTime.UtcNow; try { Devices = Audio.Devices(); } catch (System.Runtime.InteropServices.COMException) { Devices = new List<AudioDevice>(); } }
         public AudioDevice Dev { get { return Devices.FirstOrDefault(d => d.Guid == S.Device) ?? Devices.FirstOrDefault(d => d.ApoInstalled) ?? Devices.FirstOrDefault(d => d.Default && !d.Input) ?? Devices.FirstOrDefault(); } }
         void UpdatePause() { Back.Pause(!IsVisible || WindowState == WindowState.Minimized || (S.Theme.PauseUnfocused && !IsActive)); }
-        public void ApplyTheme() { Theming.Apply(S.Theme); Theming.TitleBar(this, S.Theme); Theming.Glass(this, S.Theme); Back.Set(S.Theme); if (Back.Error != "") Say(Back.Error, true); double z = Num.Clamp(S.Theme.Scale, 0.8, 1.6); shell.LayoutTransform = z == 1 ? null : new ScaleTransform(z, z); graph.InvalidateVisual(); foreach (Visual v in All(shell)) { Knob k = v as Knob; if (k != null) k.InvalidateVisual(); GraphicEqView g = v as GraphicEqView; if (g != null) g.InvalidateVisual(); } }
+        public void ApplyTheme() { Theming.Apply(S.Theme); Theming.TitleBar(this, S.Theme); Theming.Glass(this, S.Theme); Back.Set(S.Theme); if (Back.Error != "") Say(Back.Error, true); double z = Num.Clamp(S.Theme.Scale, 0.8, 1.6); MinWidth = Math.Max(760, Math.Min(760 * z, SystemParameters.WorkArea.Width)); shell.LayoutTransform = z == 1 ? null : new ScaleTransform(z, z); graph.InvalidateVisual(); foreach (Visual v in All(shell)) { Knob k = v as Knob; if (k != null) k.InvalidateVisual(); GraphicEqView g = v as GraphicEqView; if (g != null) g.InvalidateVisual(); } }
         static IEnumerable<Visual> All(DependencyObject d) { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) { DependencyObject c = VisualTreeHelper.GetChild(d, i); if (c is Visual) yield return (Visual)c; foreach (Visual x in All(c)) yield return x; } }
         public void Say(string s, bool warn = false) { toast.Text = s; toast.ToolTip = s; toast.Res(TextBlock.ForegroundProperty, warn ? "Warn" : "Muted"); toastT.Stop(); toastT.Start(); }
         public bool CopyText(string s) { try { Clipboard.SetDataObject(s, true); return true; } catch (System.Runtime.InteropServices.ExternalException) { Say("The clipboard is busy. Try again.", true); return false; } }
@@ -85,7 +85,7 @@ namespace ApoStudio
             top.Items.Add(Ui.Sub("_View", Ui.Item("Show or hide analysis panel", () => { S.ShowAnalysis = !S.ShowAnalysis; ShowAnalysis(); }), Ui.Item("Simple view on or off", () => SimpleView(!S.Simple)), new Separator(), Ui.Item("Search settings and sounds", () => { Go(2); SettingsP.FocusSearch(); }, "Ctrl+F")));
             top.Items.Add(Ui.Sub("_Tools", Ui.Item("Get plugins…", () => { Go(2); SettingsP.Show("Plugins"); }), Ui.Item("Colors and background…", () => { Go(2); SettingsP.Show("Appearance"); }), new Separator(), Ui.Item("Choose which devices use the equalizer…", DeviceSelector), Ui.Item("Open the original editor", OriginalEditor)));
             top.Items.Add(Ui.Sub("_Help", Ui.Item("First-start guide", Guide), Ui.Item("What's new", () => WhatsNew()))); top.Items.Add(new Separator()); top.Items.Add(Ui.Item("Arrange this page…", ArrangeSheet)); top.Items.Add(Ui.Item("Exit", Exit));
-            DockPanel.SetDock(m, Dock.Right); d.Children.Add(m); toast.TextTrimming = TextTrimming.CharacterEllipsis; toast.TextAlignment = TextAlignment.Right; toast.Margin(16, 0, 12, 0); System.Windows.Automation.AutomationProperties.SetLiveSetting(toast, System.Windows.Automation.AutomationLiveSetting.Polite); d.Children.Add(toast); return d;
+            DockPanel.SetDock(m, Dock.Right); d.Children.Add(m); if (Support.Ready) { TextBlock heart = Ui.Glyph("\uEB52", 12); heart.Res(TextBlock.ForegroundProperty, "Accent"); heart.Margin = new Thickness(0, 0, 6, 0); Button give = Ui.Btn("", () => Shell(Support.Url), "Ghost"); give.Content = Ui.H(heart, Ui.Text("Support")); give.ToolTip = "Support the creator with a donation. Opens " + new Uri(Support.Url).Host + " in your browser."; give.Named("Support the creator"); give.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(give, Dock.Right); d.Children.Add(give.Margin(0, 0, 4, 0)); } toast.TextTrimming = TextTrimming.CharacterEllipsis; toast.TextAlignment = TextAlignment.Right; toast.Margin(16, 0, 12, 0); System.Windows.Automation.AutomationProperties.SetLiveSetting(toast, System.Windows.Automation.AutomationLiveSetting.Polite); d.Children.Add(toast); return d;
         }
         FrameworkElement ToolBar()
         {
@@ -251,7 +251,7 @@ namespace ApoStudio
             string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f == null) return; e.Handled = true; List<string> plug = new List<string>(); // sounds go to the soundboard when it is open; mp3 and friends can't be anything else
             string[] snd = f.Where(p => BoardPage.IsSound(p) && (page.Content == boardP && boardP != null || !".wav.flac.ogg".Contains(System.IO.Path.GetExtension(p).ToLowerInvariant()))).ToArray(); if (snd.Length > 0) { Go(3); BoardTab().AddFiles(snd); f = f.Except(snd).ToArray(); }
             string pack = f.FirstOrDefault(x => x.EndsWith(Pack.Ext, StringComparison.OrdinalIgnoreCase)); if (pack != null) OpenPack(pack);
-            foreach (string p in f) switch (System.IO.Path.GetExtension(p).ToLowerInvariant()) { case ".txt": OpenFile(p); break; case ".gif": case ".png": case ".jpg": case ".jpeg": case ".bmp": S.Theme.Image = p; ApplyTheme(); if (SettingsP != null) SettingsP.Rebuild(); break; case ".dll": case ".zip": plug.Add(p); break; case ".wav": case ".flac": case ".ogg": Go(0); AddRows(new[] { "Convolution: " + Relative(p, Cur) }, null); break; }
+            foreach (string p in f) switch (System.IO.Path.GetExtension(p).ToLowerInvariant()) { case ".txt": OpenFile(p); break; case ".gif": case ".png": case ".jpg": case ".jpeg": case ".bmp": S.Theme.Image = p; if (S.Theme.Opacity > 0.85) S.Theme.Opacity = 0.7; ApplyTheme(); SaveSettings(); if (SettingsP != null) SettingsP.Rebuild(); break; case ".dll": case ".zip": plug.Add(p); break; case ".wav": case ".flac": case ".ogg": Go(0); AddRows(new[] { "Convolution: " + Relative(p, Cur) }, null); break; }
             if (plug.Count > 0) await InstallFrom(plug);
         }
         public async Task InstallFrom(IEnumerable<string> sources)
@@ -291,16 +291,17 @@ namespace ApoStudio
             Curve r = await Task.Run(() => new Analyzer(rate, ch, dv, p => { string[] x; if (open.TryGetValue(System.IO.Path.IsPathRooted(p) ? System.IO.Path.GetFullPath(p) : p, out x)) return x; Encoding e; return ConfigDoc.ReadText(p, out e).Replace("\r", "").Split('\n'); }) { Input = inp }.Run(start, c));
             if (gen != calcGen) return; graph.Data = r; graph.Handles = Cur == null ? new List<ResponseGraph.Handle>() : Cur.Lines.Where(l => l.Kind == Kind.Filter && l.Enabled).Select(l => new ResponseGraph.Handle { Line = l, Spec = FilterSpec.TryParse(l.Args) }).Where(h => h.Spec != null).Take(60).ToList(); if (!CanMeasure) graph.Measured = null; graph.Refresh(); Stats();
         }
-        bool CanMeasure { get { return S.Measure && !S.StartFromCurrent && !Env.TestConfig && Env.Installed; } }
+        bool CanMeasure { get { return S.Measure && !S.StartFromCurrent && !Env.TestConfig && Env.Installed && (Dev == null || !Dev.Input); } } // the benchmark tool only plays, so for a mic it would show the wrong rows
         void Stats()
         {
             Curve m = graph.Measured ?? graph.Data; if (m == null) return; peak.Text = Num.F(m.Peak, 1) + " dB"; peak.Res(TextBlock.ForegroundProperty, m.Peak > 0.05 ? "Warn" : "Text"); peak.ToolTip = m.Peak > 0.05 ? "Above 0 dB: loud audio can clip" : null; lat.Text = m.Latency ?? "–"; init.Text = m.Init ?? "–"; cpu.Text = m.Cpu ?? "–";
             note.Text = m.Measured ? "" : m.Note == "" ? "" : "Not in this graph: " + m.Note;
         }
         public void Remeasure() { if (chanBox == null || !S.ShowAnalysis) return; if (!CanMeasure) { graph.Measured = null; graph.Refresh(); Stats(); return; } measT.Stop(); measT.Start(); }
+        bool missed; // something changed while the window was hidden
         async void RunMeasure()
         {
-            if (measuring) { measT.Start(); return; } if (!CanMeasure || !IsVisible) return; measuring = true; AudioDevice d = Dev; int n = ChannelNames().Length, i = Math.Max(0, chanBox.SelectedIndex);
+            if (measuring) { measT.Start(); return; } if (!CanMeasure) return; if (!IsVisible) { missed = true; return; } measuring = true; AudioDevice d = Dev; int n = ChannelNames().Length, i = Math.Max(0, chanBox.SelectedIndex);
             try { Curve c = await Task.Run(() => ApoStudio.Measure.Run(d, n, i)); if (CanMeasure) { graph.Measured = c; graph.Refresh(); Stats(); } }
             catch (Exception ex) { graph.Measured = null; graph.Refresh(); Stats(); note.Text = "Could not measure with plugins: " + ex.Message; } finally { measuring = false; }
         }
@@ -309,19 +310,20 @@ namespace ApoStudio
     /// Searchable list of everything in APO's VSTPlugins folder.
     public class PluginPicker : Window
     {
-        public string Chosen; static List<string> cache; static DateTime cacheTime; readonly ListBox list = new ListBox(); readonly TextBox find = new TextBox(); readonly TextBlock count = Ui.Text("Reading your plugins…", "Muted");
+        public string Chosen; static List<string> cache; static string cacheOf; readonly ListBox list = new ListBox(); readonly TextBox find = new TextBox(); readonly TextBlock count = Ui.Text("Reading your plugins…", "Muted");
         public PluginPicker(MainWindow w)
         {
             Owner = w; Title = "Choose a plugin"; Width = 520; Height = 600; WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; this.Res(BackgroundProperty, "Bg").Res(ForegroundProperty, "Text").Res(FontFamilyProperty, "Font"); SourceInitialized += delegate { Theming.TitleBar(this, w.S.Theme); };
             DockPanel d = new DockPanel(); d.Margin = new Thickness(14); find.Named("Search plugins"); find.MinHeight = 32; find.FontSize = 14; find.TextChanged += delegate { Filter(); }; DockPanel.SetDock(find, Dock.Top); d.Children.Add(find); count.Margin(2, 6, 0, 6); DockPanel.SetDock(count, Dock.Top); d.Children.Add(count);
             DockPanel b = new DockPanel(); b.Margin(0, 10, 0, 0); Button ok = Ui.Btn("Use plugin", Use, "Primary"); DockPanel.SetDock(ok, Dock.Right); b.Children.Add(ok); b.Children.Add(Ui.H(Ui.Btn("Get more plugins", () => { DialogResult = false; w.Go(2); w.SettingsP.Show("Plugins"); }), Ui.Btn("Browse…", () => { OpenFileDialog f = new OpenFileDialog(); f.Filter = "VST2 plugins|*.dll"; if (Directory.Exists(Env.PluginDir)) f.InitialDirectory = Env.PluginDir; if (f.ShowDialog(this) != true) return; if (!Plugins.IsVst2x64(f.FileName)) { count.Text = "That file is not a 64-bit VST2 plugin."; return; } string dir = Env.PluginDir + "\\"; Chosen = f.FileName.StartsWith(dir, StringComparison.OrdinalIgnoreCase) ? f.FileName.Substring(dir.Length) : f.FileName; DialogResult = true; }).Margin(8, 0, 0, 0))); DockPanel.SetDock(b, Dock.Bottom); d.Children.Add(b);
-            list.SetResourceReference(StyleProperty, "Plain"); list.Named("Plugins"); list.MouseDoubleClick += delegate { Use(); }; Border bd = new Border(); bd.Child = list; bd.BorderThickness = new Thickness(1); bd.Res(Border.BorderBrushProperty, "Line").Res(Border.BackgroundProperty, "Solid"); d.Children.Add(bd); Content = d;
+            list.SetResourceReference(StyleProperty, "Plain"); list.Named("Plugins"); list.MouseDoubleClick += (o, e) => { if (ItemsControl.ContainerFromElement(list, e.OriginalSource as DependencyObject) != null) Use(); }; Border bd = new Border(); bd.Child = list; bd.BorderThickness = new Thickness(1); bd.Res(Border.BorderBrushProperty, "Line").Res(Border.BackgroundProperty, "Solid"); d.Children.Add(bd); Content = d;
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) DialogResult = false; else if (e.Key == Key.Enter && !(Keyboard.FocusedElement is Button)) { Use(); e.Handled = true; } else if (e.Key == Key.Down && find.IsKeyboardFocused && list.Items.Count > 0) { list.SelectedIndex = Math.Min(list.Items.Count - 1, list.SelectedIndex + 1); list.ScrollIntoView(list.SelectedItem); e.Handled = true; } }; Loaded += async delegate { find.Focus(); await Scan(); Filter(); };
         }
         static async Task Scan()
         {
-            string dir = Env.PluginDir; if (!Directory.Exists(dir)) { cache = new List<string>(); return; } DateTime t = Directory.GetLastWriteTimeUtc(dir); if (cache != null && t == cacheTime) return;
-            cache = await Task.Run(() => Directory.GetFiles(dir, "*.dll", SearchOption.AllDirectories).AsParallel().Where(Plugins.IsVst2x64).Select(p => p.Substring(dir.Length + 1)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList()); cacheTime = t;
+            string dir = Env.PluginDir; if (!Directory.Exists(dir)) { cache = new List<string>(); return; } // a folder only changes its own time, so every subfolder counts
+            string now = await Task.Run(() => dir + string.Concat(new[] { dir }.Concat(Directory.GetDirectories(dir, "*", SearchOption.AllDirectories)).Select(x => "|" + x + Directory.GetLastWriteTimeUtc(x).Ticks))); if (cache != null && now == cacheOf) return;
+            cache = await Task.Run(() => Directory.GetFiles(dir, "*.dll", SearchOption.AllDirectories).AsParallel().Where(Plugins.IsVst2x64).Select(p => p.Substring(dir.Length + 1)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList()); cacheOf = now;
         }
         void Filter() { if (cache == null) return; string[] q = find.Text.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); List<string> r = cache.Where(p => q.All(x => p.ToLowerInvariant().Contains(x))).ToList(); list.ItemsSource = r; if (r.Count > 0) list.SelectedIndex = 0; count.Text = cache.Count == 0 ? "No plugins installed yet." : r.Count == 0 ? "No match." : r.Count + (r.Count == 1 ? " plugin" : " plugins"); }
         void Use() { if (list.SelectedItem == null) return; Chosen = (string)list.SelectedItem; DialogResult = true; }

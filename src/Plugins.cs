@@ -138,8 +138,7 @@ namespace ApoStudio
                 using (WebClient w = Web()) { w.DownloadProgressChanged += (s, e) => progress("Downloading… " + e.ProgressPercentage + "%"); await w.DownloadFileTaskAsync(url, zip); }
                 object dg; string want = a.TryGetValue("digest", out dg) ? dg as string : null;
                 if (want != null && want.StartsWith("sha256:"))
-                    using (SHA256 h = SHA256.Create()) using (FileStream fs = File.OpenRead(zip))
-                        if (BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant() != want.Substring(7)) throw new Exception("The download was damaged. Try again.");
+                    if (await Task.Run(() => { using (SHA256 h = SHA256.Create()) using (FileStream fs = File.OpenRead(zip)) return BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant(); }) != want.Substring(7)) throw new Exception("The download was damaged. Try again.");
                 progress("Unpacking…"); return await Task.Run(() => Collect(zip, staging));
             }
             finally { if (File.Exists(zip)) File.Delete(zip); }

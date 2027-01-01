@@ -144,7 +144,7 @@ namespace ApoStudio
         public void Hidden() { if (w.S.TrayTold) return; w.S.TrayTold = true; tray.ShowBalloonTip(4000, "APO Studio is still running", "Your hotkeys keep working. Right-click this icon to exit.", WF.ToolTipIcon.Info); }
         public void Dispose()
         {
-            Board.Stop(); Unregister(); packT.Stop(); hold.Stop(); voxT.Stop(); popT.Stop(); try { Line.SetVoice(0); } catch (IOException) { } if (Held || dirty) { Held = false; for (int i = 0; i < 20; i++) { Push(); if (!dirty) break; System.Threading.Thread.Sleep(25); } hold.Stop(); }
+            Board.Stop(); Unregister(); packT.Stop(); hold.Stop(); voxT.Stop(); popT.Stop(); try { Line.SetVoice(0); } catch (IOException) { } if (w.S.Audio.Packing && w.S.Audio.PackOff > 0) { w.S.Audio.Packing = false; dirty = true; } if (Held || dirty) { Held = false; dirty = true; for (int i = 0; i < 20; i++) { Push(); if (!dirty) break; System.Threading.Thread.Sleep(25); } hold.Stop(); }
             tray.Visible = false; tray.Dispose(); src.Dispose(); if (osd != null) osd.Close();
         }
 

@@ -65,6 +65,16 @@
       <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
 
+  <Style x:Key="FaderPart" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" Width="40"><Border Width="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Border></ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="Fader" TargetType="Slider">
+    <Setter Property="IsMoveToPointEnabled" Value="False"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider"><Track x:Name="PART_Track" Width="40" HorizontalAlignment="Left" Orientation="Vertical">
+      <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource FaderPart}" Command="Slider.DecreaseLarge" Background="{DynamicResource Accent}"/></Track.DecreaseRepeatButton>
+      <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource FaderPart}" Command="Slider.IncreaseLarge" Background="{DynamicResource Line}"/></Track.IncreaseRepeatButton>
+      <Track.Thumb><Thumb Cursor="SizeNS"><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Width="34" Height="16" Background="Transparent"><Border x:Name="c" CornerRadius="3" Background="{DynamicResource Solid}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"/><Rectangle Height="2" Margin="4,0" VerticalAlignment="Center" Fill="{DynamicResource Accent}"/></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="c" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="c" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
+      <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style x:Key="SbPage" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
   <ControlTemplate x:Key="SbThumb" TargetType="Thumb"><Border x:Name="b" CornerRadius="4" Margin="2" Background="{DynamicResource Muted}" Opacity="0.55"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.9"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="b" Property="Opacity" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
   <Style TargetType="ScrollBar"><Setter Property="Width" Value="12"/><Setter Property="MinWidth" Value="0"/><Setter Property="Background" Value="Transparent"/>

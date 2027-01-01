@@ -11,6 +11,9 @@ using System.Web.Script.Serialization;
 
 namespace ApoStudio
 {
+    /// The donation page behind the small heart in the top bar. Without an https address the button is not shown.
+    public static class Support { public static string Url = ""; public static bool Ready { get { Uri u; return Uri.TryCreate(Url, UriKind.Absolute, out u) && u.Scheme == "https"; } } }
+
     /// Fetches new versions from GitHub. A new version is downloaded and checked while the app runs, and swapped in the next time it starts.
     public static class Update
     {
@@ -47,6 +50,7 @@ namespace ApoStudio
             }
             finally { File.Delete(part); }
         }
+        public static void Forget() { try { File.Delete(Sum); File.Delete(New); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         /// Puts a waiting version in place of this program. True when the new one should be started instead.
         /// Any failure leaves the current version where it was.
         public static bool Apply()
@@ -77,6 +81,8 @@ namespace ApoStudio
             busy = false; if (v != null) { Found = v; if (Update.CanWrite()) { Set("Version " + Update.Show(v) + " is ready. It starts the next time you open APO Studio."); w.Say("Version " + Update.Show(v) + " is ready."); } else Set("Version " + Update.Show(v) + " is ready, but Windows blocks changes in this folder. Move APO Studio.exe to a folder of yours, such as Documents."); } else Set(bad ?? "You have the newest version."); if (asked && bad != null) w.Say(bad, true);
         }
         void Set(string s) { Status = s; if (Changed != null) Changed(); }
+        /// Updates were turned off: a version that is already waiting must not start next time either.
+        public void Forget() { Update.Forget(); if (Found == null) return; Found = null; Set(""); }
         /// Closes the app the normal way, asking about unsaved files, then opens it again.
         public void Restart() { w.Again = true; w.Exit(); if (!w.Leaving) w.Again = false; }
     }

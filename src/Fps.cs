@@ -69,7 +69,7 @@ namespace ApoStudio
         public FpsCounter(MainWindow w) { this.w = w; t.Interval = TimeSpan.FromMilliseconds(500); t.Tick += delegate { Tick(); }; }
         public void Toggle()
         {
-            if (On) { Stop(); return; } if (!Env.TestConfig)
+            if (On) { Stop(); return; } if (!Env.TestConfig && (DateTime.UtcNow - off).TotalSeconds < 1) { w.Say("One moment, the FPS counter is still closing."); return; } if (!Env.TestConfig)
             {
                 share = Frames.Share(); view = share.CreateViewAccessor(); view.Write(4, 0); view.Write(0, 0); try { helper = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--fps " + Process.GetCurrentProcess().Id) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }); }
                 catch (System.ComponentModel.Win32Exception) { Free(); w.Say("The FPS counter needs your permission to read frame rates.", true); return; }
@@ -77,7 +77,7 @@ namespace ApoStudio
             On = true; Look(); t.Start(); if (Changed != null) Changed();
         }
         void Free() { if (view != null) { view.Write(4, 1); view.Dispose(); view = null; } if (share != null) { share.Dispose(); share = null; } if (helper != null) { helper.Dispose(); helper = null; } }
-        public void Stop() { t.Stop(); Free(); On = false; if (win != null) { win.Close(); win = null; } if (Changed != null) Changed(); }
+        DateTime off; public void Stop() { off = DateTime.UtcNow; t.Stop(); Free(); On = false; if (win != null) { win.Close(); win = null; } if (Changed != null) Changed(); }
         public void Dispose() { Stop(); }
         public void Look()
         {

@@ -152,7 +152,7 @@ namespace ApoStudio
         Button Btn(string t, EventHandler h) { Button b = new Button(); b.Text = t; b.Width = 84; b.Height = 28; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Color.FromArgb(90, 90, 90); b.Click += h; return b; }
         void Fit(Size s) { if (s.Width <= 0 || s.Height <= 0) return; ClientSize = new Size(Math.Max(s.Width, 300), s.Height + 42); host.Dock = DockStyle.None; host.SetBounds((ClientSize.Width - s.Width) / 2, 0, s.Width, s.Height); }
         void Push() { string s = fx.Save(); if (s != sent) { sent = s; Send(s); } }
-        void Send(string s) { outp.WriteLine("SET " + s); outp.Flush(); }
+        void Send(string s) { try { outp.WriteLine("SET " + s); outp.Flush(); } catch (System.IO.IOException) { } } // the main window is gone
         void Sliders()
         {
             host.AutoScroll = true; TableLayoutPanel t = new TableLayoutPanel(); t.AutoSize = true; t.ColumnCount = 3; host.Controls.Add(t);

@@ -75,11 +75,11 @@ namespace ApoStudio
         public bool On, Mono, Swap, AutoHeadroom = true;
         public string Device = "";  // guid, "" = every device
         public List<double> Eq = new List<double>(); public string EqName = "Flat", Voice = "None", Reverb = "Off";
-        public double ReverbAmount = 30, EchoTime = 300, EchoAmount = 35, EchoRepeat = 35, GateDb = -45, Push = 0, Chorus, PackPower = 100, PackOff = 0, MicGain, MicCut, MicClear, MicGateDb = -50, EqPower = 100, SubBass, Punch, Warmth, Air, Harsh, Metal, NoiseAt = 100, MicNoiseAt = 100; public bool MicNoise, MicGate; // PackOff: seconds until packing turns itself off, 0 = never
+        public double ReverbAmount = 30, EchoTime = 300, EchoAmount = 35, EchoRepeat = 35, GateDb = -45, Push = 0, Chorus, PackPower = 100, PackOff = 0, MicGain, MicCut, MicClear, MicBass, MicClose, MicGateDb = -50, EqPower = 100, SubBass, Punch, Warmth, Air, Harsh, Metal, NoiseAt = 100, MicNoiseAt = 100; public bool MicNoise, MicGate; // PackOff: seconds until packing turns itself off, 0 = never
         /// The mic check chose something for the mic.
-        public bool Fixed() { return MicGain != 0 || MicCut > 0 || MicClear != 0 || MicNoise || MicGate; }
+        public bool Fixed() { return MicGain != 0 || MicCut > 0 || MicClear != 0 || MicBass > 0 || MicClose > 0 || MicNoise || MicGate; }
         /// What belongs to the mic and stays when a game, a pack or Reset changes the other sound settings.
-        public AudioTools KeepMic(AudioTools o) { Packing = o.Packing; PackKeys = o.PackKeys; MicGain = o.MicGain; MicCut = o.MicCut; MicClear = o.MicClear; MicGateDb = o.MicGateDb; MicNoise = o.MicNoise; MicNoiseAt = o.MicNoiseAt; MicGate = o.MicGate; return this; }
+        public AudioTools KeepMic(AudioTools o) { Packing = o.Packing; PackKeys = o.PackKeys; MicGain = o.MicGain; MicCut = o.MicCut; MicClear = o.MicClear; MicBass = o.MicBass; MicClose = o.MicClose; MicGateDb = o.MicGateDb; MicNoise = o.MicNoise; MicNoiseAt = o.MicNoiseAt; MicGate = o.MicGate; return this; }
         public AudioTools Copy() { AudioTools c = (AudioTools)MemberwiseClone(); c.Eq = new List<double>(Eq); return c; }
         public bool Echo, Karaoke, Crossfeed, Noise, Gate, Limiter, AfterRows, Packing, PackKeys; // PackKeys: a packing hotkey is set, so the mic file stays linked
         public double Preamp, Bass, Mid, Treble, Clarity, LowCut, HighCut, Balance, Width = 100, DelayL, DelayR;
@@ -89,20 +89,22 @@ namespace ApoStudio
     {
         public bool VoxOn, VoxHold = true, BoardQueue, SongShuffle, SongPop; public List<string> Songs = new List<string>(); public double SongVol = 150, SongAt; public int Strong; public Dictionary<string, List<string>> Order = new Dictionary<string, List<string>>(); // Order: page, then the names of its cards // voice changer, sound queue and my songs
         public bool Simple = true, InstallAsked, MusicOnly, PhoneKeep; public List<string> PhoneKeys = new List<string>(); public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
-        public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools();
+        public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools(); public AudioTools MicWas; public double MicWasAt; public string MicWasFor = ""; // the mic before the Yeti button
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayMin, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
         public List<string> Open = new List<string>(); public string Active = "", Device = "", Channel = "L", Layout = "Stereo";
         public Dictionary<string, string> AppPics = new Dictionary<string, string>(); /* pictures of apps, by program name */ public List<Clip> Clips = new List<Clip>(); public string BoardMic = "", BoardSend = "", BoardHear = ""; public bool BoardHearOn = true, BoardEven = true; public double BoardVol = 100, BoardHearVol = 40;
         public List<string> Folders = new List<string>(); public string Folder = "", SayText = "", SayVoice = "", DuckMic = "", Seen = "", ClipDir = ""; public bool ClipOn, DuckOn; public double SayRate, ClipSec = 30, DuckDepth = 70, DuckAt = -40, GateAmt = 3, MiniX = -100000, MiniY; public List<Profile> Games = new List<Profile>(); public Profile Before; public string InGame = "";
         public double W = 1100, H = 820, AnalysisH = 280, FpsSize = 18; public string FpsCorner = "Top left"; public Dictionary<string, AppMix> Apps = new Dictionary<string, AppMix>();
         static string FilePath { get { return Path.Combine(Env.DataDir, "settings.json"); } }
+        /// The file is there but another program would not let go of it. Saving would replace it with the normal settings.
+        internal static bool Locked;
         public static Settings Load()
         {
-            for (int i = 0; ; i++) try { if (!File.Exists(FilePath)) return new Settings(); return Repair(new JavaScriptSerializer { MaxJsonLength = 50000000 }.Deserialize<Settings>(File.ReadAllText(FilePath))); }
+            Locked = false; for (int i = 0; ; i++) try { if (!File.Exists(FilePath)) return new Settings { Strong = 1 }; return Repair(new JavaScriptSerializer { MaxJsonLength = 50000000 }.Deserialize<Settings>(File.ReadAllText(FilePath))); }
                 catch (Exception ex) // a damaged file must never stop the app from starting; the serializer throws many kinds
                 {
-                    if (ex is IOException && i < 5) { System.Threading.Thread.Sleep(50); continue; } // busy, not damaged
-                    try { File.Copy(FilePath, FilePath + ".bad", true); } catch (IOException) { } catch (UnauthorizedAccessException) { } return new Settings();
+                    if (ex is IOException || ex is UnauthorizedAccessException) { if (i < 40) { System.Threading.Thread.Sleep(50); continue; } Locked = true; return new Settings { Strong = 1, InstallAsked = true, Seen = Update.Show(Update.Mine) }; } // busy, not damaged
+                    try { File.Copy(FilePath, FilePath + ".bad", true); } catch (IOException) { } catch (UnauthorizedAccessException) { } return new Settings { Strong = 1 };
                 }
         }
         /// Replaces empty or impossible values with the normal ones.
@@ -121,7 +123,7 @@ namespace ApoStudio
         static Profile Repair(Profile p) { p = Fill(p); p.Exe = p.Exe.ToLowerInvariant(); p.Audio = Repair(p.Audio); p.Audio.Packing = false; p.Apps = Repair(p.Apps); p.Hot = Repair(p.Hot); p.Vol = p.Vol.ToDictionary(x => x.Key, x => double.IsNaN(x.Value) ? 1 : In(x.Value, 0, 1)); return p; }
         public static AudioTools Repair(AudioTools a)
         {
-            a = Fill(a); a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 40); a.EqPower = In(a.EqPower, 0, 500); a.SubBass = In(a.SubBass, -30, 30); a.Punch = In(a.Punch, -30, 30); a.Warmth = In(a.Warmth, -30, 30); a.Air = In(a.Air, -30, 30); a.Harsh = In(a.Harsh, 0, 30); a.Metal = In(a.Metal, 0, 100); a.Bass = In(a.Bass, -30, 30); a.Mid = In(a.Mid, -30, 30); a.Clarity = In(a.Clarity, -30, 30); a.Treble = In(a.Treble, -30, 30); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100); a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.NoiseAt = In(a.NoiseAt, 0, 100); a.MicNoiseAt = In(a.MicNoiseAt, 0, 100); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); a.MicGain = In(a.MicGain, -20, 20); a.MicCut = In(a.MicCut, 0, 200); a.MicClear = In(a.MicClear, -10, 10); a.MicGateDb = In(a.MicGateDb, -80, -10); return a;
+            a = Fill(a); a.Eq = a.Eq.Select(x => double.IsNaN(x) ? 0 : In(x, -60, 60)).ToList(); a.Preamp = In(a.Preamp, -30, 40); a.EqPower = In(a.EqPower, 0, 500); a.SubBass = In(a.SubBass, -30, 30); a.Punch = In(a.Punch, -30, 30); a.Warmth = In(a.Warmth, -30, 30); a.Air = In(a.Air, -30, 30); a.Harsh = In(a.Harsh, 0, 30); a.Metal = In(a.Metal, 0, 100); a.Bass = In(a.Bass, -30, 30); a.Mid = In(a.Mid, -30, 30); a.Clarity = In(a.Clarity, -30, 30); a.Treble = In(a.Treble, -30, 30); a.LowCut = In(a.LowCut, 0, 300); a.HighCut = In(a.HighCut, 0, 20000); a.Balance = In(a.Balance, -100, 100); a.Width = In(a.Width, 0, 200); a.DelayL = In(a.DelayL, 0, 100); a.DelayR = In(a.DelayR, 0, 100); a.ReverbAmount = In(a.ReverbAmount, 0, 100); a.EchoTime = In(a.EchoTime, 40, 1000); a.EchoAmount = In(a.EchoAmount, 0, 100); a.EchoRepeat = In(a.EchoRepeat, 0, 85); a.GateDb = In(a.GateDb, -80, -10); a.NoiseAt = In(a.NoiseAt, 0, 100); a.MicNoiseAt = In(a.MicNoiseAt, 0, 100); a.Push = In(a.Push, 0, 24); a.Chorus = In(a.Chorus, 0, 100); a.PackPower = In(a.PackPower, 0, 100); a.PackOff = In(a.PackOff, 0, 3600); a.MicGain = In(a.MicGain, -20, 20); a.MicCut = In(a.MicCut, 0, 200); a.MicClear = In(a.MicClear, -10, 10); a.MicBass = In(a.MicBass, 0, 15); a.MicClose = In(a.MicClose, 0, 100); a.MicGateDb = In(a.MicGateDb, -80, -10); return a;
         }
         /// Once, when 1.6.0 first starts: presets and volumes nobody changed get their stronger values.
         static void Louder(Settings s)
@@ -132,20 +134,22 @@ namespace ApoStudio
         }
         public static Settings Repair(Settings s)
         {
-            s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); Louder(s); s.AppPics = s.AppPics.Where(x => !string.IsNullOrEmpty(x.Value) && Looks.IsPicture(x.Value)).Take(300).ToDictionary(x => x.Key, x => x.Value); s.Order = s.Order.Where(x => x.Value != null).Take(40).ToDictionary(x => x.Key, x => x.Value.Where(q => !string.IsNullOrEmpty(q)).Distinct().Take(200).ToList()); s.BoardVol = In(s.BoardVol, 0, 300); s.BoardHearVol = In(s.BoardHearVol, 0, 200);
+            s = Fill(s); s.Theme = Repair(s.Theme); s.Audio = Repair(s.Audio); if (s.MicWas != null) s.MicWas = Repair(s.MicWas); s.MicWasAt = In(s.MicWasAt, -200, 100); s.Games = s.Games.Where(x => x != null).Select(Repair).Where(x => x.Exe != "").GroupBy(x => x.Exe).Select(x => x.First()).ToList(); if (s.Before != null) s.Before = Repair(s.Before); s.W = In(s.W, 760, 20000); s.H = In(s.H, 520, 20000); s.AnalysisH = In(s.AnalysisH, 150, 4000); Louder(s); s.AppPics = s.AppPics.Where(x => !string.IsNullOrEmpty(x.Value) && Looks.IsPicture(x.Value)).Take(300).ToDictionary(x => x.Key, x => x.Value); s.Order = s.Order.Where(x => x.Value != null).Take(40).ToDictionary(x => x.Key, x => x.Value.Where(q => !string.IsNullOrEmpty(q)).Distinct().Take(200).ToList()); s.BoardVol = In(s.BoardVol, 0, 300); s.BoardHearVol = In(s.BoardHearVol, 0, 200);
             s.PhoneKeys = s.PhoneKeys.Where(x => x != null && x.Length == 64).Distinct().Take(20).ToList(); s.Unfolded = s.Unfolded.Where(x => x != null).Distinct().Take(100).ToList(); s.Open = s.Open.Where(x => x != null).ToList(); s.Clips = s.Clips.Where(x => x != null).Select(x => Fill(x)).Where(x => x.Id != "" && x.File != "" && x.File.IndexOfAny(Path.GetInvalidFileNameChars()) < 0).ToList(); foreach (Clip c in s.Clips) { c.Volume = In(c.Volume, 0, 500); c.Start = In(c.Start, 0, 3600); c.End = In(c.End, 0, 3600); c.FadeIn = In(c.FadeIn, 0, 60); c.FadeOut = In(c.FadeOut, 0, 60); if (!Looks.IsColor(c.Color)) c.Color = ""; if (!Looks.IsPicture(c.Picture)) c.Picture = ""; } s.Songs = s.Songs.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Take(BoardPage.MaxSongs).ToList(); s.SongVol = In(s.SongVol, 0, 300); s.SongAt = Math.Floor(In(s.SongAt, 0, Math.Max(0, s.Songs.Count - 1))); s.Folders = s.Folders.Where(x => !string.IsNullOrWhiteSpace(x)).Concat(s.Clips.Select(x => x.Folder).Where(x => x != "")).Distinct().ToList(); if (!s.Folders.Contains(s.Folder)) s.Folder = ""; s.SayRate = In(s.SayRate, -10, 10); s.ClipSec = s.ClipSec < 23 ? 15 : s.ClipSec > 45 ? 60 : 30; s.DuckDepth = In(s.DuckDepth, 10, 100); s.DuckAt = In(s.DuckAt, -70, -10); s.GateAmt = In(s.GateAmt, 0, 10); s.FpsSize = In(s.FpsSize, 10, 48);
             s.Apps = Repair(s.Apps); s.Hot = Repair(s.Hot); return s;
         }
         /// Written beside the old file and then swapped in, so a crash or power cut cannot leave half a file.
         public void Save()
         {
-            Directory.CreateDirectory(Env.DataDir); string tmp = FilePath + ".new"; File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = 50000000 }.Serialize(this)); if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+            if (Locked) throw new IOException("Another program was using your settings file, so nothing is saved now. Restart APO Studio."); Directory.CreateDirectory(Env.DataDir); string tmp = FilePath + ".new"; File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = 50000000 }.Serialize(this)); if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
         }
     }
 
     public static class Theming
     {
-        public static Color Col(string hex, Color fallback) { try { return (Color)ColorConverter.ConvertFromString(hex); } catch (FormatException) { return fallback; } catch (NullReferenceException) { return fallback; } catch (ArgumentException) { return fallback; } }
+        /// Only #hex and color names. Windows would also accept an address of a color profile and open it.
+        static readonly System.Text.RegularExpressions.Regex plain = new System.Text.RegularExpressions.Regex("^(#[0-9A-Fa-f]{3,8}|[A-Za-z]+)$");
+        public static Color Col(string hex, Color fallback) { if (hex == null || !plain.IsMatch(hex)) return fallback; try { return (Color)ColorConverter.ConvertFromString(hex); } catch (FormatException) { return fallback; } catch (NullReferenceException) { return fallback; } catch (ArgumentException) { return fallback; } }
         public static string Hex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
         static SolidColorBrush B(Color c, double a) { SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(255 * a), c.R, c.G, c.B)); b.Freeze(); return b; }
         public static Color Mix(Color a, Color b, double t) { return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t)); }

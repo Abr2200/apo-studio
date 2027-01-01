@@ -91,7 +91,7 @@ namespace ApoStudio
             {
                 string f = Path.Combine(Env.ConfigDir, FileName(a, rate)); if (File.Exists(f)) continue; float[][] x = Render(a, rate); int n = x[0].Length, bytes = n * 8; MemoryStream m = new MemoryStream(bytes + 44); BinaryWriter w = new BinaryWriter(m);
                 w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16); w.Write((short)3); w.Write((short)2); w.Write(rate); w.Write(rate * 8); w.Write((short)8); w.Write((short)32); w.Write(Encoding.ASCII.GetBytes("data")); w.Write(bytes); for (int i = 0; i < n; i++) { w.Write(x[0][i]); w.Write(x[1][i]); }
-                File.WriteAllBytes(f + ".tmp", m.ToArray()); File.Move(f + ".tmp", f);
+                string tmp = f + "." + Guid.NewGuid().ToString("N") + ".tmp"; try { File.WriteAllBytes(tmp, m.ToArray()); File.Move(tmp, f); } catch (IOException) { if (!File.Exists(f)) throw; } finally { File.Delete(tmp); } // two changes at once may make the same file
             }
         }
         /// Removes this app's own older reverb files once nothing refers to them.

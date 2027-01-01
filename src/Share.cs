@@ -58,7 +58,7 @@ namespace ApoStudio
         {
             Dictionary<string, Clip> r = new Dictionary<string, Clip>(); bad = 0; long left = MaxAll; Directory.CreateDirectory(dir); using (ZipArchive z = ZipFile.OpenRead(file)) foreach (Clip c in Clips)
                 {
-                    string id = Guid.NewGuid().ToString("N").Substring(0, 8), name = id + Path.GetExtension(c.File).ToLowerInvariant(), to = Path.Combine(dir, name); try { byte[] b = Bytes(z.GetEntry("sounds/" + c.File), Math.Min(MaxFile, left)); left -= b.Length; File.WriteAllBytes(to, b); Decoder.Read(to); r[c.Id] = new Clip { Id = id, Name = c.Name == "" ? "Sound" : c.Name, File = name, Volume = c.Volume, Start = c.Start, End = c.End, FadeIn = c.FadeIn, FadeOut = c.FadeOut, Loop = c.Loop, Folder = c.Folder, Color = c.Color }; ZipArchiveEntry pic = c.Picture == "" ? null : z.GetEntry("pictures/" + c.Picture); if (pic != null) try { r[c.Id].Picture = Looks.Store(Bytes(pic, Looks.MaxBytes), dir, id, c.Picture); } catch (InvalidDataException) { } }
+                    string id = Guid.NewGuid().ToString("N").Substring(0, 8), name = id + Path.GetExtension(c.File).ToLowerInvariant(), to = Path.Combine(dir, name); try { byte[] b = Bytes(z.GetEntry("sounds/" + c.File), Math.Min(MaxFile, left)); left -= b.Length; File.WriteAllBytes(to, b); Decoder.Read(to); r[c.Id] = new Clip { Id = id, Name = c.Name == "" ? "Sound" : c.Name, File = name, Volume = c.Volume, Start = c.Start, End = c.End, FadeIn = c.FadeIn, FadeOut = c.FadeOut, Loop = c.Loop, Folder = c.Folder, Color = c.Color }; ZipArchiveEntry pic = c.Picture == "" ? null : z.GetEntry("pictures/" + c.Picture); if (pic != null) try { r[c.Id].Picture = Looks.Store(Bytes(pic, Looks.MaxBytes), dir, id, c.Picture); } catch (Exception) { } /* the sound itself is fine */ }
                     catch (Exception) { bad++; try { File.Delete(to); } catch (IOException) { } catch (UnauthorizedAccessException) { } } // one bad sound must not stop the others
                 }
             return r;
@@ -90,11 +90,11 @@ namespace ApoStudio
         public async void OpenPack(string file)
         {
             Pack p; try { p = await Task.Run(() => Pack.Read(file)); } catch (Exception ex) { Say(ex.Message, true); return; }
-            Sheet("Add “" + (p.Name == "" ? "share pack" : p.Name) + "”", Ui.V(Ui.Wrap("Choose what to add. Your own sounds stay. Sound settings and a theme replace the ones you use now."), Parts(p, "Add to APO Studio", async (a, b, c, d) => { string r = await AddPack(p, file, a, b, c, d); CloseSheet(); Say(r); }).Margin(0, 12, 0, 0)), 480);
+            Sheet("Add “" + (p.Name == "" ? "share pack" : p.Name) + "”", Ui.V(Ui.Wrap("Choose what to add. Your own sounds stay. Sound settings and a theme replace the ones you use now."), Parts(p, "Add to APO Studio", async (a, b, c, d) => { object mine = sheet; string r = await AddPack(p, file, a, b, c, d); if (sheet == mine) CloseSheet(); Say(r); }).Margin(0, 12, 0, 0)), 480);
         }
         public async Task<string> AddPack(Pack p, string file, bool sounds, bool keys, bool audio, bool theme)
         {
-            Say("Adding the pack…"); int bad = 0; Dictionary<string, Clip> clips = new Dictionary<string, Clip>(); string pic = null, note; try { if (sounds) clips = await Task.Run(() => p.CopySounds(file, Sounds, out bad)); if (theme) pic = await Task.Run(() => p.CopyPicture(file)); } catch (Exception ex) { return ex.Message; }
+            Say("Adding the pack…"); int bad = 0; Dictionary<string, Clip> clips = new Dictionary<string, Clip>(); string pic = null, note; try { if (sounds) clips = await Task.Run(() => p.CopySounds(file, Sounds, out bad)); } catch (Exception ex) { return ex.Message; } if (theme) try { pic = await Task.Run(() => p.CopyPicture(file)); } catch (Exception) { pic = ""; } // the theme still works without its picture
             note = p.Use(S, clips, keys, audio, theme ? pic : null); if (audio) { if (System.IO.Directory.Exists(Env.ConfigDir)) AudioTab().Commit(); AudioTab().Redraw(); } if (theme) { ApplyTheme(); if (SettingsP != null) SettingsP.Rebuild(); } Hot.Register(); SaveSettings(); BoardRedraw(); return "Added" + (sounds ? " " + clips.Count + (clips.Count == 1 ? " sound." : " sounds.") : ".") + (bad > 0 ? " " + bad + " could not be played, so " + (bad == 1 ? "it was" : "they were") + " left out." : "") + note;
         }
         public void BrowsePack() { OpenFileDialog f = new OpenFileDialog { Filter = "APO Studio pack|*" + Pack.Ext }; if (f.ShowDialog(this) == true) OpenPack(f.FileName); }

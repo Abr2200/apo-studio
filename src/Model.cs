@@ -149,8 +149,8 @@ namespace ApoStudio
             {
                 try
                 {
-                    using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
-                        fs.Write(body, 0, body.Length);
+                    // Room is made first, so a full disk fails here and never leaves an emptied config behind.
+                    using (FileStream fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read)) { if (body.Length > fs.Length) fs.SetLength(body.Length); fs.Write(body, 0, body.Length); fs.Flush(); fs.SetLength(body.Length); }
                     break;
                 }
                 catch (IOException) { if (tryNo >= 5) throw; System.Threading.Thread.Sleep(30); }
@@ -230,11 +230,13 @@ namespace ApoStudio
     {
         static readonly HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public static string Dir { get { return System.IO.Path.Combine(Env.DataDir, "backups"); } }
+        /// Marks copies of files from other folders. Restore only knows the config folder, so those are kept but not offered.
+        const string Else = " (other folder)";
         /// Newest first: backup file, config name, time.
         public static List<Tuple<string, string, DateTime>> List()
         {
             List<Tuple<string, string, DateTime>> r = new List<Tuple<string, string, DateTime>>(); if (!Directory.Exists(Dir)) return r;
-            foreach (string f in Directory.GetFiles(Dir, "*.txt")) { Match m = Regex.Match(System.IO.Path.GetFileNameWithoutExtension(f), @"^(.+) (\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d)$"); DateTime t; if (m.Success && DateTime.TryParseExact(m.Groups[2].Value, "yyyy-MM-dd HH.mm.ss", Num.C, DateTimeStyles.None, out t)) r.Add(Tuple.Create(f, m.Groups[1].Value + ".txt", t)); }
+            foreach (string f in Directory.GetFiles(Dir, "*.txt")) { Match m = Regex.Match(System.IO.Path.GetFileNameWithoutExtension(f), @"^(.+) (\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d)$"); DateTime t; if (m.Success && !m.Groups[1].Value.EndsWith(Else) && DateTime.TryParseExact(m.Groups[2].Value, "yyyy-MM-dd HH.mm.ss", Num.C, DateTimeStyles.None, out t)) r.Add(Tuple.Create(f, m.Groups[1].Value + ".txt", t)); }
             return r.OrderByDescending(x => x.Item3).ToList();
         }
         /// Puts a backup in place. The version it replaces is backed up first, so this can be reversed.
@@ -244,13 +246,13 @@ namespace ApoStudio
         }
         public static void Keep(string path)
         {
-            if (!done.Add(path)) return;
+            if (done.Contains(path)) return; // only marked once the copy exists, so a failed backup is tried again
             Directory.CreateDirectory(Dir);
-            string n = System.IO.Path.GetFileNameWithoutExtension(path); DateTime at = DateTime.Now; string to;
-            while (File.Exists(to = System.IO.Path.Combine(Dir, n + " " + at.ToString("yyyy-MM-dd HH.mm.ss") + ".txt"))) at = at.AddSeconds(1); File.Copy(path, to);
+            string n = System.IO.Path.GetFileNameWithoutExtension(path); if (!string.Equals(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)), System.IO.Path.GetFullPath(Env.ConfigDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) n += Else; DateTime at = DateTime.Now; string to;
+            while (File.Exists(to = System.IO.Path.Combine(Dir, n + " " + at.ToString("yyyy-MM-dd HH.mm.ss") + ".txt"))) at = at.AddSeconds(1); File.Copy(path, to); done.Add(path);
             foreach (string old in Directory.GetFiles(Dir, "*.txt")
                 .Where(f => Regex.IsMatch(System.IO.Path.GetFileName(f), "^" + Regex.Escape(n) + @" \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.txt$"))
-                .OrderByDescending(f => f).Skip(20)) File.Delete(old);
+                .OrderByDescending(f => f).Skip(20)) try { File.Delete(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
