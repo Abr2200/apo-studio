@@ -88,7 +88,7 @@ namespace ApoStudio
     public class Settings
     {
         public bool VoxOn, VoxHold = true, BoardQueue, SongShuffle, SongPop; public List<string> Songs = new List<string>(); public double SongVol = 150, SongAt; public int Strong; public Dictionary<string, List<string>> Order = new Dictionary<string, List<string>>(); // Order: page, then the names of its cards // voice changer, sound queue and my songs
-        public bool Simple = true, InstallAsked, MusicOnly, PhoneKeep; public List<string> PhoneKeys = new List<string>(); public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
+        public bool Simple = true, InstallAsked, Placed, MusicOnly, PhoneKeep; public List<string> PhoneKeys = new List<string>(); public List<string> Unfolded = new List<string>(); // simple view, and the cards opened in it
         public ThemeData Theme = new ThemeData(); public AudioTools Audio = new AudioTools(); public AudioTools MicWas; public double MicWasAt; public string MicWasFor = ""; // the mic before the Yeti button
         public bool Instant = true, VstLive = true, Measure = true, ShowAnalysis = true, StartFromCurrent, Maximized, Tray, TrayMin, TrayTold, Osd = true, AutoUpdate = true; public Dictionary<string, string> Hot = new Dictionary<string, string>();
         public List<string> Open = new List<string>(); public string Active = "", Device = "", Channel = "L", Layout = "Stereo";

@@ -8,7 +8,7 @@ using System.Windows.Markup;
 
 [assembly: AssemblyTitle("APO Studio")]
 [assembly: AssemblyProduct("APO Studio")]
-[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.8.1.0")]
 
 namespace ApoStudio
 {
@@ -44,13 +44,13 @@ namespace ApoStudio
                 if (a.Length == 1 && a[0] == "--uninstall") return Install.Uninstall(!first);
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return 0; } // the open window comes to the front
                 if (Update.Apply()) { m.ReleaseMutex(); return Open(a); }
-                Install.Refresh();
+                Install.Refresh(); bool fresh = !File.Exists(Path.Combine(Env.DataDir, "settings.json")); Settings s = Settings.Load(); if (Install.First(s)) { m.ReleaseMutex(); return Open(a, Install.Exe); } // continue in the installed copy, before any window shows
                 AppDomain.CurrentDomain.UnhandledException += (o, e) => Log(e.ExceptionObject); Application app = Boot(); app.DispatcherUnhandledException += (o, e) =>
                 {
                     Log(e.Exception);
                     if (MainWindow.I != null && MainWindow.I.Ready) { e.Handled = true; MainWindow.I.Say("Something went wrong: " + e.Exception.Message, true); }
                 };
-                bool fresh = !File.Exists(Path.Combine(Env.DataDir, "settings.json")); Settings s = Settings.Load(); fresh = fresh || (s.InstallAsked && s.Seen == ""); /* installing restarts the app before the guide */ ToolsFile.Unmark(s.Audio); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Loaded += delegate { w.Dispatcher.BeginInvoke((Action)(() => w.OfferInstall(() => w.Welcome(fresh)))); }; app.SessionEnding += delegate { w.Leaving = true; };
+                fresh = fresh || (s.InstallAsked && s.Seen == ""); /* installing restarts the app before the guide */ ToolsFile.Unmark(s.Audio); Theming.Apply(s.Theme); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Loaded += delegate { w.Dispatcher.BeginInvoke((Action)(() => w.OfferInstall(() => w.Welcome(fresh)))); }; app.SessionEnding += delegate { w.Leaving = true; };
                 RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(show, (o, t) => w.Dispatcher.BeginInvoke((Action)w.Reveal), null, -1, false); if (!a.Contains("--tray")) w.Show(); int code = app.Run(); wait.Unregister(null); if (w.Again) { m.ReleaseMutex(); Open(a.Where(x => x != "--tray"), w.Moved ? Install.Exe : null); } return code;
             }
         }

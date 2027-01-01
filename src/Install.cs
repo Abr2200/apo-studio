@@ -41,6 +41,11 @@ namespace ApoStudio
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UnKey)) { k.SetValue("DisplayName", App); k.SetValue("DisplayIcon", Exe); k.SetValue("DisplayVersion", Update.Show(Update.Mine)); k.SetValue("Publisher", App); k.SetValue("InstallLocation", Folder); k.SetValue("UninstallString", "\"" + Exe + "\" --uninstall"); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); k.SetValue("EstimatedSize", (int)(new FileInfo(Exe).Length / 1024)); }
             using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RegRoot + RunKey, true)) if (k != null && k.GetValue(App) != null) k.SetValue(App, "\"" + Exe + "\" --tray"); // start with Windows from the new place
         }
+        /// The first start makes the shortcuts by itself. Only once, so one you delete stays deleted. True when the installed copy should take over.
+        public static bool First(Settings s)
+        {
+            if (!Allowed || s.Placed || Settings.Locked) return false; bool had = Here || Done; try { if (!had) Put(true); s.Placed = s.InstallAsked = true; s.Save(); return !had; } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; } catch (COMException) { return false; } catch (System.Security.SecurityException) { return false; } // the old question is asked instead
+        }
         /// An installed copy that has already updated itself is never replaced by an older download.
         static bool Newer() { if (!File.Exists(Exe)) return false; Version v; return Version.TryParse(FileVersionInfo.GetVersionInfo(Exe).FileVersion ?? "", out v) && v > Update.Mine; }
         /// Keeps the version in Windows' list right after an update.

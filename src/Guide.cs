@@ -12,6 +12,8 @@ namespace ApoStudio
     public static class News
     {
         public static readonly KeyValuePair<string, string[][]>[] All = {
+            new KeyValuePair<string, string[][]>("1.8.1", new[] {
+                new[] { "Shortcuts by itself", "APO Studio now installs itself the first time you open it, with a shortcut on your desktop and in the Start menu. You can remove it under Windows Settings, Apps." } }),
             new KeyValuePair<string, string[][]>("1.8.0", new[] {
                 new[] { "Podcast voice", "Four faders on the Audio page make your mic deep and close, like a podcast in someone's head. Loud words are turned down instead of crackling." }, new[] { "A Yeti button", "On a Blue Yeti, one click stops loud words from cutting out or sounding like a robot. Undo Yeti puts everything back." }, new[] { "Real faders in the Mixer", "Each app and your mic has an upright fader in dB with a scale and a level meter, like in Voicemeeter. Double-click for 0 dB, or type a number." }, new[] { "Volumes come back", "An app whose speakers were unplugged, or that was turned down when APO Studio closed badly, gets its normal volume again." }, new[] { "Safer files", "A full disk no longer empties your config, a busy settings file is no longer replaced, and turning updates off also drops one that was waiting." }, new[] { "Many small fixes", "Surround sounds keep all their channels, the mic check can't get stuck, the phone remote can't slow the app down, and a double-click on the output volume no longer jumps to 100%." } }),
             new KeyValuePair<string, string[][]>("1.7.0", new[] {
