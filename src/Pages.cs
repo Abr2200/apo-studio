@@ -172,12 +172,12 @@ namespace ApoStudio
             {
                 AudioTools a = w.S.Audio, snap = a.Copy(); int[] rates = ToolsFile.Rates(w); if (a.On && Directory.Exists(Env.ConfigDir)) await Task.Run(() => Space.Ensure(snap, rates));
                 if (Space.FileName(snap, 1) != Space.FileName(w.S.Audio, 1)) { write.Start(); return; } // settings moved on while rendering
-                Try(() => ToolsFile.Apply(w)); Sections(); if (Directory.Exists(Env.ConfigDir)) Space.Clean(w.S.Audio, rates); w.SaveSettings();
+                Try(() => ToolsFile.Apply(w)); HearMake(); Sections(); if (Directory.Exists(Env.ConfigDir)) Space.Clean(w.S.Audio, rates); w.SaveSettings();
             }
             catch (IOException ex) { w.Say(ex.Message, true); } catch (UnauthorizedAccessException ex) { w.Say(ex.Message, true); } finally { writing = false; }
         }
         void Try(Action a) { try { a(); } catch (COMException ex) { w.Say(ex.Message, true); } catch (IOException ex) { w.Say(ex.Message, true); } catch (UnauthorizedAccessException ex) { w.Say(ex.Message, true); } catch (InvalidCastException ex) { w.Say(ex.Message, true); } }
-        public void Active(bool on) { active = on; meter.Stop(); mic.Stop(); if (on) { Build(); meter.Start(); } }
+        public void Active(bool on) { active = on; meter.Stop(); mic.Stop(); if (!on) HearEnd(); if (on) { Build(); meter.Start(); } }
 
         void Build()
         {
@@ -251,7 +251,7 @@ namespace ApoStudio
             AudioDevice i = ins.FirstOrDefault(d => d.Id == micId) ?? ins.FirstOrDefault(d => d.ApoInstalled) ?? ins.FirstOrDefault(d => d.Default) ?? ins[0], o = outs.FirstOrDefault(d => d.Id == hearId) ?? outs.FirstOrDefault(d => d.Default) ?? outs[0];
             TextBlock eq = Ui.Wrap(""), status = Ui.Wrap(""); System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite); Meter m = new Meter(); Button live = null, rec = null; mic.Volume = (float)(micVol / 100);
             Action info = () => { eq.Text = i.ApoInstalled ? "You will hear this mic with your equalizer and plugins." : "Equalizer APO is not set up for this mic, so you will hear it without your effects."; eq.Res(TextBlock.ForegroundProperty, i.ApoInstalled ? "Good" : "Warn"); }; info();
-            Action<bool> go = lv => { if (mic.State != MicTest.Mode.Off) mic.Stop(); else mic.Start(i, o, lv); };
+            Action<bool> go = lv => { HearEnd(); if (mic.State != MicTest.Mode.Off) mic.Stop(); else mic.Start(i, o, lv); };
             live = Ui.Btn("Hear myself live", () => go(true), "Primary"); rec = Ui.Btn("Record " + MicTest.RecordSeconds + " seconds and play back", () => go(false));
             ComboBox ci = Ui.Combo(ins, i, x => { mic.Stop(); i = (AudioDevice)x; micId = i.Id; info(); }), co = Ui.Combo(outs, o, x => { mic.Stop(); o = (AudioDevice)x; hearId = o.Id; }); ci.Named("Microphone to test"); co.Named("Play my voice through");
             Grid g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) }); g.ColumnDefinitions.Add(new ColumnDefinition()); StackPanel a = Ui.V(Ui.Text("Microphone", "Muted").Margin(0, 0, 0, 4), ci), b = Ui.V(Ui.Text("Play through", "Muted").Margin(0, 0, 0, 4), co); Grid.SetColumn(b, 2); g.Children.Add(a); g.Children.Add(b);

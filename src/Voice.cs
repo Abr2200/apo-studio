@@ -52,7 +52,7 @@ namespace ApoStudio
         /// Rows for the mic file. "Stage: capture" keeps them off speakers and headphones.
         public static List<string> Rows(AudioTools a)
         {
-            List<string> r = new List<string> { "# From the mic check on APO Studio's Audio page. Only affects microphones.", "Stage: capture", "Channel: all" }; if (a.MicNoise && Fx.Has(Fx.NoiseDll)) r.AddRange(Fx.Noise(a.MicNoiseAt)); if (a.MicGate && Fx.Has(Fx.GateDll)) r.Add(Fx.Gate(a.MicGateDb));
+            List<string> r = new List<string> { "# From the mic check on APO Studio's Audio page. Only affects microphones.", "Stage: capture", "Channel: all" }; string light = a.Fixed() ? MicLight.Row() : null; if (light != null) r.Add(light); if (a.MicNoise && Fx.Has(Fx.NoiseDll)) r.AddRange(Fx.Noise(a.MicNoiseAt)); if (a.MicGate && Fx.Has(Fx.GateDll)) r.Add(Fx.Gate(a.MicGateDb));
             if (a.MicCut > 0) r.Add("Filter: ON HPQ Fc " + Num.F(a.MicCut, 0) + " Hz Q 0.7071"); r.AddRange(Podcast.Tone(a)); if (a.MicClear != 0) r.Add("Filter: ON PK Fc 3500 Hz Gain " + Num.F(a.MicClear, 1) + " dB Q 0.8"); r.AddRange(Podcast.End(a)); return r;
         }
         /// Robots hand in a recording here instead of listening.

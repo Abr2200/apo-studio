@@ -12,6 +12,8 @@ namespace ApoStudio
     public static class News
     {
         public static readonly KeyValuePair<string, string[][]>[] All = {
+            new KeyValuePair<string, string[][]>("1.9.0", new[] {
+                new[] { "Too loud light", "A light next to the Podcast voice faders turns red when your mic cuts your voice off. One button turns the mic down for you." }, new[] { "Before and after", "Record five seconds once, then switch between your plain voice and the changed one. Move a fader while it plays and hear the difference." }, new[] { "My voices", "Save the mic faders under your own names and give each voice a key." }, new[] { "Broken characters", "Half an emoji in a config file no longer makes the window and the file differ." } }),
             new KeyValuePair<string, string[][]>("1.8.1", new[] {
                 new[] { "Shortcuts by itself", "APO Studio now installs itself the first time you open it, with a shortcut on your desktop and in the Start menu. You can remove it under Windows Settings, Apps." } }),
             new KeyValuePair<string, string[][]>("1.8.0", new[] {

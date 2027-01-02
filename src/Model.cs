@@ -138,9 +138,14 @@ namespace ApoStudio
             return FinalNewLine && Lines.Count > 0 ? t + NewLine : t;
         }
 
+        /// Half of an emoji cannot be stored in any file. It becomes the usual "unknown" sign, here and in the file, so both stay the same.
+        static string Whole(string s)
+        {
+            StringBuilder b = null; for (int i = 0; i < s.Length; i++) { if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { i++; continue; } if (!char.IsSurrogate(s[i])) continue; if (b == null) b = new StringBuilder(s); b[i] = '\uFFFD'; } return b == null ? s : b.ToString();
+        }
         public void Save(string path)
         {
-            string t = Text();
+            foreach (ConfigLine l in Lines.ToList()) { string whole = Whole(l.Raw); if (whole != l.Raw) l.Set(whole, this); } string t = Text();
             if (!(Enc is UTF8Encoding) && Enc.GetString(Enc.GetBytes(t)) != t) Enc = new UTF8Encoding(false);
             if (File.Exists(path)) Backup.Keep(path);
             byte[] body = Enc.GetPreamble().Concat(Enc.GetBytes(t)).ToArray();

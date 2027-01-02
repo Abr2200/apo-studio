@@ -103,6 +103,13 @@ namespace ApoStudio
                 if (names.TryGetValue(n, out i) && float.TryParse(x.Groups[3].Value, System.Globalization.NumberStyles.Float, Num.C, out v)) this[i] = v;
             }
         }
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Process(IntPtr e, IntPtr[] i, IntPtr[] o, int n);
+        /// Sends sound through, in place. Only for plugins with up to two inputs and outputs.
+        public void Play(float[] a, float[] b, int block)
+        {
+            IntPtr f = Marshal.ReadIntPtr(e, 120); if (f == IntPtr.Zero || Marshal.ReadInt32(e, 48) > 2 || Marshal.ReadInt32(e, 52) > 2) throw new InvalidDataException("This plugin cannot be used here."); Process go = (Process)Marshal.GetDelegateForFunctionPointer(f, typeof(Process)); IntPtr m = Marshal.AllocHGlobal(block * 16); IntPtr[] x = { m, m + block * 4 }, y = { m + block * 8, m + block * 12 };
+            try { for (int at = 0; at < a.Length; at += block) { int n = Math.Min(block, a.Length - at); Marshal.Copy(a, at, x[0], n); Marshal.Copy(b, at, x[1], n); go(e, x, y, n); Marshal.Copy(y[0], a, at, n); Marshal.Copy(y[1], b, at, n); } } finally { Marshal.FreeHGlobal(m); }
+        }
         public Size EditorSize()
         {
             IntPtr pp = Marshal.AllocHGlobal(8);

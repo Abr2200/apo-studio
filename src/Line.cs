@@ -29,6 +29,8 @@ namespace ApoStudio
         public static string Plugin { get { return Where("mic"); } }
         /// The noise slider's plugin (native\blend.c), or null when it cannot be put in place.
         public static string Blend() { try { return Place("blend"); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } }
+        /// The plugin of the too loud light (native\level.c).
+        public static string Level() { return Place("level"); }
         public static string[] Rows { get { VstSpec v = new VstSpec(); v.Library = Plugin; return new[] { "# Music and sounds from APO Studio, straight into the mic. Your voice is not changed while the app is closed.", "Stage: capture", "Channel: all", "VSTPlugin: " + v }; } }
         /// Puts the plugin and the shared file in place.
         public static void Prepare()

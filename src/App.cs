@@ -8,7 +8,7 @@ using System.Windows.Markup;
 
 [assembly: AssemblyTitle("APO Studio")]
 [assembly: AssemblyProduct("APO Studio")]
-[assembly: AssemblyVersion("1.8.1.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
 
 namespace ApoStudio
 {
@@ -34,6 +34,7 @@ namespace ApoStudio
         {
             if (a.Length >= 2 && a[0] == "--vst") return VstForm.Run(a[1], a.Length < 3 || a[2] == "1");
             if (a.Length == 2 && a[0] == "--install") { Env.Detect(); if (!Env.Installed) return 2; try { Plugins.CopyAll(a[1]); return 0; } catch (IOException) { return 1; } catch (UnauthorizedAccessException) { return 1; } }
+            if (a.Length == 1 && a[0] == "--hear") return Hear.Helper();
             int owner; if (a.Length == 2 && a[0] == "--fps" && int.TryParse(a[1], out owner)) return Frames.Helper(owner);
             if (a.Length == 3 && a[0] == "--apo") return ApoSetup.Helper(a[1], a[2]);
             if (a.Length == 1 && a[0] == "--setup") { try { Install.Put(true); } catch (IOException) { return 1; } catch (UnauthorizedAccessException) { return 1; } catch (System.Runtime.InteropServices.COMException) { return 1; } return Open(new string[0], Install.Exe); }
